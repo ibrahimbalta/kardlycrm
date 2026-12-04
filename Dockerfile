@@ -6,7 +6,7 @@ COPY package*.json ./
 COPY tailwind.config.js ./
 COPY postcss.config.js ./
 COPY scripts/ scripts/
-RUN npm install
+RUN npm install --include=dev
 
 COPY public/ public/
 COPY src/ src/
