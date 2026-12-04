@@ -15,13 +15,29 @@
     <link rel="apple-touch-icon" sizes="180x180" href="%PUBLIC_URL%/icons/icon-192.png" />
     <script>
       (function() {
-        const path = window.location.pathname || '';
-        const slug = path.replace(/^\//, '').split('/')[0];
-        const reserved = ['', 'admin', 'login', 'register', 'setup', 'people', 'users', 'settings', 'account', 'super-admin', 'forgot-password', 'reset-password', 'verify-email', 'invite'];
-        if (slug && !reserved.includes(slug)) {
-          const manifestLink = document.getElementById('pwa-manifest') || document.querySelector('link[rel="manifest"]');
+        window.__kardlyDeferredPrompt = null;
+        window.addEventListener('beforeinstallprompt', function(e) {
+          e.preventDefault();
+          window.__kardlyDeferredPrompt = e;
+          window.dispatchEvent(new CustomEvent('kardly-install-prompt-ready'));
+        });
+        window.addEventListener('appinstalled', function() {
+          window.__kardlyDeferredPrompt = null;
+        });
+
+        var path = window.location.pathname || '';
+        var parts = path.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+        var reserved = ['admin', 'login', 'register', 'setup', 'people', 'users', 'settings', 'account', 'super-admin', 'forgot-password', 'reset-password', 'verify-email', 'invite', 'cards'];
+        var manifestHref = null;
+        if (parts.length === 1 && reserved.indexOf(parts[0]) === -1) {
+          manifestHref = '/manifest/' + parts[0] + '.json';
+        } else if (parts.length === 2 && reserved.indexOf(parts[0]) === -1 && parts[1] !== 'kurum' && parts[1] !== 'ekip') {
+          manifestHref = '/manifest/' + parts[0] + '/' + parts[1] + '.json';
+        }
+        if (manifestHref) {
+          var manifestLink = document.getElementById('pwa-manifest') || document.querySelector('link[rel="manifest"]');
           if (manifestLink) {
-            manifestLink.setAttribute('href', '/manifest/' + slug + '.json');
+            manifestLink.setAttribute('href', manifestHref);
           }
         }
       })();

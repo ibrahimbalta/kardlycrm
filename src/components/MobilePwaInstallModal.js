@@ -30,16 +30,30 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
   const [isOpen, setIsOpen] = useState(false);
   const [showManualHint, setShowManualHint] = useState(false);
   const [installSuccess, setInstallSuccess] = useState(false);
+  const [cardContext, setCardContext] = useState(() => (typeof window !== 'undefined' ? window.__kardlyCardPwaContext || null : null));
+  const [urlCopied, setUrlCopied] = useState(false);
   const isIos = detectIsIos();
+  const activePrompt = deferredPrompt || (typeof window !== 'undefined' ? window.__kardlyDeferredPrompt : null);
 
   useEffect(() => {
+    const handleContextChange = (e) => {
+      setCardContext(e?.detail || null);
+    };
+    window.addEventListener('kardly-card-pwa-context', handleContextChange);
+
     if (isPwaInstalled || detectIsStandalone()) {
       setIsOpen(false);
-      return;
+      return () => window.removeEventListener('kardly-card-pwa-context', handleContextChange);
     }
 
-    const handleForceOpen = () => {
+    const handleForceOpen = (e) => {
+      if (e?.detail) {
+        setCardContext(e.detail);
+      } else if (typeof window !== 'undefined' && window.__kardlyCardPwaContext) {
+        setCardContext(window.__kardlyCardPwaContext);
+      }
       setShowManualHint(false);
+      setUrlCopied(false);
       setIsOpen(true);
     };
     window.addEventListener('kardly-open-pwa-modal', handleForceOpen);
@@ -62,6 +76,7 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
     }
 
     return () => {
+      window.removeEventListener('kardly-card-pwa-context', handleContextChange);
       window.removeEventListener('kardly-open-pwa-modal', handleForceOpen);
       if (timer) clearTimeout(timer);
     };
@@ -75,10 +90,11 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
   };
 
   const handleInstallClick = async () => {
-    if (deferredPrompt) {
+    const promptToUse = deferredPrompt || (typeof window !== 'undefined' ? window.__kardlyDeferredPrompt : null);
+    if (promptToUse) {
       try {
-        await deferredPrompt.prompt();
-        const choice = await deferredPrompt.userChoice;
+        await promptToUse.prompt();
+        const choice = await promptToUse.userChoice;
         if (choice?.outcome === 'accepted') {
           try {
             localStorage.setItem(INSTALLED_KEY, '1');
@@ -89,6 +105,7 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
       } catch {
         setShowManualHint(true);
       } finally {
+        if (typeof window !== 'undefined') window.__kardlyDeferredPrompt = null;
         if (clearDeferredPrompt) clearDeferredPrompt();
       }
       return;
@@ -97,6 +114,14 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
   };
 
   if (!isOpen || isPwaInstalled) return null;
+
+  const isCardMode = Boolean(cardContext?.cardName);
+  const modalTitle = isCardMode
+    ? `${cardContext.cardName} Kartvizitini Yükle`
+    : "Kardly.site'ı Telefonuna Kur";
+  const modalSubtitle = isCardMode
+    ? `${[cardContext.cardTitle, cardContext.cardCompany].filter(Boolean).join(' • ') || 'Dijital Kartvizit'} — Uygulama (APK) gibi tek dokunuşla açılır.`
+    : 'Mağaza indirmeden tek dokunuşla ana ekranına ekle.';
 
   return (
     <div
@@ -119,19 +144,23 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
           </button>
 
           <div className="flex items-center gap-3.5 pr-8">
-            <div className="w-14 h-14 rounded-2xl bg-[#0B0E22] p-2 shadow-lg ring-2 ring-white/30 shrink-0 flex items-center justify-center">
-              <img src="/icons/icon-192.png" alt="Kardly.site" className="w-full h-full object-contain rounded-lg" />
+            <div className="w-14 h-14 rounded-2xl bg-[#0B0E22] p-1.5 shadow-lg ring-2 ring-white/30 shrink-0 flex items-center justify-center overflow-hidden">
+              <img
+                src={cardContext?.cardAvatar || '/icons/icon-192.png'}
+                alt={cardContext?.cardName || 'Kardly.site'}
+                className="w-full h-full object-cover rounded-xl"
+              />
             </div>
             <div className="min-w-0">
               <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-extrabold uppercase tracking-wider mb-1">
                 <Smartphone className="w-3 h-3" />
-                <span>PWA Mobil Uygulama</span>
+                <span>{isCardMode ? 'Kartvizit PWA / APK' : 'PWA Mobil Uygulama'}</span>
               </div>
-              <h2 id="pwa-modal-title" className="text-base font-extrabold leading-tight">
-                Kardly.site&apos;ı Telefonuna Kur
+              <h2 id="pwa-modal-title" className="text-base font-extrabold leading-tight truncate">
+                {modalTitle}
               </h2>
-              <p className="text-xs text-white/85 mt-0.5">
-                Mağaza indirmeden tek dokunuşla ana ekranına ekle.
+              <p className="text-xs text-white/85 mt-0.5 line-clamp-2">
+                {modalSubtitle}
               </p>
             </div>
           </div>
@@ -182,8 +211,23 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
           ) : null}
 
           {showManualHint && !isIos && (
-            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-text-secondary dark:text-text-secondary-dark leading-relaxed">
-              Tarayıcınız doğrudan pencere açmadıysa sağ üst menüden (<strong>⋮</strong>) <strong>&quot;Uygulamayı Yükle&quot;</strong> veya <strong>&quot;Ana Ekrana Ekle&quot;</strong> seçeneğine dokunabilirsiniz.
+            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-text-secondary dark:text-text-secondary-dark leading-relaxed space-y-2">
+              <div>
+                Tarayıcınız doğrudan kurulum penceresi açmadıysa sağ üst menüden (<strong>⋮</strong>) <strong>&quot;Uygulamayı Yükle&quot;</strong> veya <strong>&quot;Ana Ekrana Ekle&quot;</strong> seçeneğine dokunun.
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(window.location.href);
+                    setUrlCopied(true);
+                    setTimeout(() => setUrlCopied(false), 2000);
+                  } catch {}
+                }}
+                className="text-[11px] font-bold text-[#F43F7A] underline"
+              >
+                {urlCopied ? 'Kart linki kopyalandı!' : 'Chrome / Safari’de açmak için linki kopyala'}
+              </button>
             </div>
           )}
 
@@ -196,7 +240,7 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
                 className="flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-[#F43F7A] to-[#7C3AED] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#F43F7A]/25 active:scale-[0.98] transition-all"
               >
                 <Download className="w-4 h-4" />
-                <span>{deferredPrompt ? 'Uygulamayı Telefona Kur (WebAPK)' : 'Ana Ekrana / Telefona Ekle'}</span>
+                <span>{activePrompt ? 'Uygulamayı Telefona Kur (WebAPK)' : 'Ana Ekrana / Uygulama Olarak Ekle'}</span>
               </button>
             ) : (
               <button

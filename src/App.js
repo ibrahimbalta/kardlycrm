@@ -605,7 +605,7 @@ export default function App() {
   const [dashboardTab, setDashboardTab] = useState('cards');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(true);
   const [statusModalCard, setStatusModalCard] = useState(null);
-  const [globalDeferredPrompt, setGlobalDeferredPrompt] = useState(null);
+  const [globalDeferredPrompt, setGlobalDeferredPrompt] = useState(() => (typeof window !== 'undefined' ? window.__kardlyDeferredPrompt || null : null));
   const [globalIsPwaInstalled, setGlobalIsPwaInstalled] = useState(false);
 
   useEffect(() => {
@@ -616,17 +616,29 @@ export default function App() {
     };
     const onBeforeInstall = (e) => {
       e.preventDefault();
+      window.__kardlyDeferredPrompt = e;
       setGlobalDeferredPrompt(e);
     };
+    const onPromptReady = () => {
+      if (window.__kardlyDeferredPrompt) {
+        setGlobalDeferredPrompt(window.__kardlyDeferredPrompt);
+      }
+    };
     const onAppInstalled = () => {
+      window.__kardlyDeferredPrompt = null;
       setGlobalIsPwaInstalled(true);
       setGlobalDeferredPrompt(null);
     };
     checkStandalone();
+    if (window.__kardlyDeferredPrompt) {
+      setGlobalDeferredPrompt(window.__kardlyDeferredPrompt);
+    }
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('kardly-install-prompt-ready', onPromptReady);
     window.addEventListener('appinstalled', onAppInstalled);
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('kardly-install-prompt-ready', onPromptReady);
       window.removeEventListener('appinstalled', onAppInstalled);
     };
   }, []);
@@ -3162,6 +3174,12 @@ const [settings, setSettings] = useState({
             fetchCardByOrgAndSlug={fetchCardByOrgAndSlug}
             fetchCardByShortCode={fetchCardByShortCode}
             fetchPublicCard={fetchPublicCard}
+            globalDeferredPrompt={globalDeferredPrompt}
+            clearGlobalDeferredPrompt={() => {
+              if (typeof window !== 'undefined') window.__kardlyDeferredPrompt = null;
+              setGlobalDeferredPrompt(null);
+            }}
+            onGlobalPwaInstalled={() => setGlobalIsPwaInstalled(true)}
           />
         } />
         {/* Public card route - matches short code or legacy slug */}
@@ -3178,6 +3196,12 @@ const [settings, setSettings] = useState({
             fetchCardByOrgAndSlug={fetchCardByOrgAndSlug}
             fetchCardByShortCode={fetchCardByShortCode}
             fetchPublicCard={fetchPublicCard}
+            globalDeferredPrompt={globalDeferredPrompt}
+            clearGlobalDeferredPrompt={() => {
+              if (typeof window !== 'undefined') window.__kardlyDeferredPrompt = null;
+              setGlobalDeferredPrompt(null);
+            }}
+            onGlobalPwaInstalled={() => setGlobalIsPwaInstalled(true)}
           />
         } />
         {/* Catch-all for other routes */}
@@ -3233,7 +3257,7 @@ function TeamDirectoryRoute() {
   return <TeamDirectoryView orgSlug={orgSlug} onNavigate={navigate} />;
 }
 
-function PublicCardRoute({ view, isPublicLoading, error, data, settings, darkMode, toggleDarkMode, showAlert, fetchCardByOrgAndSlug, fetchCardByShortCode, fetchPublicCard }) {
+function PublicCardRoute({ view, isPublicLoading, error, data, settings, darkMode, toggleDarkMode, showAlert, fetchCardByOrgAndSlug, fetchCardByShortCode, fetchPublicCard, globalDeferredPrompt, clearGlobalDeferredPrompt, onGlobalPwaInstalled }) {
   const params = useParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -3324,6 +3348,9 @@ function PublicCardRoute({ view, isPublicLoading, error, data, settings, darkMod
               showAlert={showAlert}
               isPublicView={true}
               publicSlug={params.cardSlug || params.slug || pathParts[pathParts.length - 1] || ''}
+              globalDeferredPrompt={globalDeferredPrompt}
+              clearGlobalDeferredPrompt={clearGlobalDeferredPrompt}
+              onGlobalPwaInstalled={onGlobalPwaInstalled}
             />
           </div>
         </div>
@@ -3339,7 +3366,7 @@ function PublicCardRoute({ view, isPublicLoading, error, data, settings, darkMod
   );
 }
 
-function CardDisplay({ data, settings, darkMode, toggleDarkMode, showAlert, isPublicView = false, publicSlug = '' }) {
+function CardDisplay({ data, settings, darkMode, toggleDarkMode, showAlert, isPublicView = false, publicSlug = '', globalDeferredPrompt = null, clearGlobalDeferredPrompt = null, onGlobalPwaInstalled = null }) {
   const { personal = {}, contact = {}, social = {}, images = {}, theme = { color: 'indigo' }, links = [], privacy = {}, sendDetails = {} } = data;
   const themeColor = settings?.theme_colors?.find(c => c.name === theme.color);
   const [showQR, setShowQR] = useState(false);
@@ -3466,18 +3493,22 @@ function CardDisplay({ data, settings, darkMode, toggleDarkMode, showAlert, isPu
     }
   }, [personal]);
 
-  // Dynamic per-card manifest link (per-card app name & start_url)
-  // Note: The manifest link is updated synchronously in index.html before React loads
-  // This useEffect is just a backup to ensure it's correct after navigation
+  // Dynamic per-card manifest link (supports both /{orgSlug}/{cardSlug} and /{shortCode|slug})
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    if (!isPublicView || typeof window === 'undefined' || typeof document === 'undefined') return;
     const path = window.location.pathname || '';
-    const slug = path.replace(/^\//, '').split('/')[0];
-    if (!slug || slug === 'admin') return;
+    const parts = path.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+    const reserved = ['admin', 'login', 'register', 'setup', 'people', 'users', 'settings', 'account', 'super-admin', 'forgot-password', 'reset-password', 'verify-email', 'invite', 'cards'];
+    let dynamicHref = null;
+    if (parts.length === 1 && !reserved.includes(parts[0])) {
+      dynamicHref = `/manifest/${parts[0]}.json`;
+    } else if (parts.length === 2 && !reserved.includes(parts[0]) && parts[1] !== 'kurum' && parts[1] !== 'ekip') {
+      dynamicHref = `/manifest/${parts[0]}/${parts[1]}.json`;
+    }
+    if (!dynamicHref) return;
 
     const head = document.head;
     let link = document.querySelector('link[rel="manifest"]');
-    const dynamicHref = `/manifest/${slug}.json`;
 
     if (!link) {
       link = document.createElement('link');
@@ -3488,18 +3519,47 @@ function CardDisplay({ data, settings, darkMode, toggleDarkMode, showAlert, isPu
     if (link.getAttribute('href') !== dynamicHref) {
       link.setAttribute('href', dynamicHref);
     }
-  }, []);
+  }, [isPublicView, publicSlug]);
+
+  // Keep MobilePwaInstallModal synced with this specific employee card identity
+  useEffect(() => {
+    if (!isPublicView || typeof window === 'undefined') return;
+    const fullName = sanitizeText(`${personal.firstName || ''} ${personal.lastName || ''}`).trim();
+    const cardContextDetail = fullName
+      ? {
+          cardName: fullName,
+          cardTitle: sanitizeText(personal.title || ''),
+          cardCompany: sanitizeText(personal.company || data?._orgBrand?.companyName || ''),
+          cardAvatar: images?.avatar || data?._orgBrand?.logoUrl || '',
+        }
+      : null;
+    window.__kardlyCardPwaContext = cardContextDetail;
+    window.dispatchEvent(new CustomEvent('kardly-card-pwa-context', { detail: cardContextDetail }));
+    return () => {
+      window.__kardlyCardPwaContext = null;
+      window.dispatchEvent(new CustomEvent('kardly-card-pwa-context', { detail: null }));
+    };
+  }, [isPublicView, personal, images, data]);
 
   // Handle PWA install prompt (keep button visible until actually installed)
   useEffect(() => {
     const handleBeforeInstall = (e) => {
       e.preventDefault();
+      if (typeof window !== 'undefined') window.__kardlyDeferredPrompt = e;
       setDeferredPrompt(e);
     };
 
+    const handlePromptReady = () => {
+      if (typeof window !== 'undefined' && window.__kardlyDeferredPrompt) {
+        setDeferredPrompt(window.__kardlyDeferredPrompt);
+      }
+    };
+
     const handleAppInstalled = () => {
+      if (typeof window !== 'undefined') window.__kardlyDeferredPrompt = null;
       setIsPwaInstalled(true);
       setDeferredPrompt(null);
+      if (onGlobalPwaInstalled) onGlobalPwaInstalled();
     };
 
     const checkStandalone = () => {
@@ -3512,16 +3572,21 @@ function CardDisplay({ data, settings, darkMode, toggleDarkMode, showAlert, isPu
     };
 
     checkStandalone();
+    if (typeof window !== 'undefined' && window.__kardlyDeferredPrompt) {
+      setDeferredPrompt(window.__kardlyDeferredPrompt);
+    }
 
     // Set up event listeners
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('kardly-install-prompt-ready', handlePromptReady);
     window.addEventListener('appinstalled', handleAppInstalled);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('kardly-install-prompt-ready', handlePromptReady);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
-  }, []);
+  }, [onGlobalPwaInstalled]);
 
   const shouldShowInstallButton = !isPwaInstalled;
 
@@ -3795,21 +3860,43 @@ END:VCARD`;
   const cardStyleId = settings?.default_card_style || theme?.style || 'wave';
 
   const handleInstallAppClick = async () => {
-    if (deferredPrompt) {
+    const promptToUse = deferredPrompt || globalDeferredPrompt || (typeof window !== 'undefined' ? window.__kardlyDeferredPrompt : null);
+    const fullName = sanitizeText(`${personal.firstName || ''} ${personal.lastName || ''}`).trim();
+    const cardPwaDetail = {
+      cardName: fullName || sanitizeText(personal.company || data?._orgBrand?.companyName || 'Kartvizit'),
+      cardTitle: sanitizeText(personal.title || ''),
+      cardCompany: sanitizeText(personal.company || data?._orgBrand?.companyName || ''),
+      cardAvatar: images?.avatar || data?._orgBrand?.logoUrl || '',
+    };
+
+    if (promptToUse) {
       try {
-        await deferredPrompt.prompt();
-        const { outcome } = await deferredPrompt.userChoice;
-        if (outcome === 'accepted') setIsPwaInstalled(true);
-      } catch (e) {
-        if (typeof showAlert === 'function') {
-          showAlert('Tarayıcı menüsünden "Ana Ekrana Ekle" seçeneğini kullanabilirsiniz.', 'info', "Kardly.site'i Yükle");
+        await promptToUse.prompt();
+        const { outcome } = await promptToUse.userChoice;
+        if (outcome === 'accepted') {
+          setIsPwaInstalled(true);
+          if (onGlobalPwaInstalled) onGlobalPwaInstalled();
         }
+      } catch (e) {
+        window.dispatchEvent(new CustomEvent('kardly-open-pwa-modal', { detail: cardPwaDetail }));
       } finally {
         setDeferredPrompt(null);
+        if (clearGlobalDeferredPrompt) clearGlobalDeferredPrompt();
+        if (typeof window !== 'undefined') window.__kardlyDeferredPrompt = null;
       }
-    } else if (typeof showAlert === 'function') {
-      showAlert('Bu kartviziti telefonunuza eklemek için tarayıcı menüsünden "Ana Ekrana Ekle" seçeneğini kullanabilirsiniz.', 'info', "Kardly.site'i Yükle");
+      return;
     }
+
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (isStandalone) {
+      if (typeof showAlert === 'function') {
+        showAlert('Bu kartvizit zaten cihazınıza uygulama olarak yüklü.', 'info', 'Zaten Yüklü');
+      }
+      setIsPwaInstalled(true);
+      return;
+    }
+
+    window.dispatchEvent(new CustomEvent('kardly-open-pwa-modal', { detail: cardPwaDetail }));
   };
 
   const activeSlugForScan = data?._slug || publicSlug || '';
@@ -3995,42 +4082,10 @@ END:VCARD`;
           </button>
           {shouldShowInstallButton && (
             <button
-              onClick={async () => {
-                if (deferredPrompt) {
-                  try {
-                    await deferredPrompt.prompt();
-                    const { outcome } = await deferredPrompt.userChoice;
-                    if (outcome === 'accepted') {
-                      setIsPwaInstalled(true);
-                    }
-                  } catch (e) {
-                    console.error('Install prompt failed:', e);
-                    if (typeof showAlert === 'function') {
-                      showAlert(
-                        'Yükleme penceresi açılamadı. Tarayıcı menüsünden "Ana Ekrana Ekle" seçeneğini kullanabilirsiniz.',
-                        'error',
-                        'Yükleme Başarısız'
-                      );
-                    }
-                  } finally {
-                    setDeferredPrompt(null);
-                  }
-                } else {
-                  const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
-                                      window.navigator.standalone === true;
-                  if (isStandalone) {
-                    if (typeof showAlert === 'function') {
-                      showAlert('Bu kartvizit zaten cihazınıza yüklü.', 'info', 'Zaten Yüklü');
-                    }
-                    setIsPwaInstalled(true);
-                  } else {
-                    window.dispatchEvent(new CustomEvent('kardly-open-pwa-modal'));
-                  }
-                }
-              }}
+              onClick={handleInstallAppClick}
               className="bg-black/35 hover:bg-black/55 backdrop-blur-md p-2.5 rounded-full text-white transition-all ring-1 ring-white/20 shadow-lg"
-              aria-label="Uygulamayı telefona ekle"
-              title="Uygulamayı telefona ekle"
+              aria-label="Kartviziti Uygulama (PWA/APK) Olarak Yükle"
+              title="Kartviziti Uygulama (PWA/APK) Olarak Yükle"
             >
               <Download className="w-4 h-4" />
             </button>

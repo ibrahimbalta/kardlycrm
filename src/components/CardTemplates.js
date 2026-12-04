@@ -250,9 +250,14 @@ export function RichCardLayout({
               <button onClick={toggleDarkMode} className="p-2 rounded-full bg-surface dark:bg-white/10 text-text-primary dark:text-white">
                 {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
-              <button onClick={() => setShowQR(true)} className="p-2 rounded-full bg-surface dark:bg-white/10 text-text-primary dark:text-white">
+              <button onClick={() => setShowQR(true)} className="p-2 rounded-full bg-surface dark:bg-white/10 text-text-primary dark:text-white" title="QR Kodu">
                 <QrCode className="w-4 h-4" />
               </button>
+              {shouldShowInstallButton && (
+                <button onClick={onInstallClick} className="p-2 rounded-full bg-surface dark:bg-white/10 text-text-primary dark:text-white" title="Kartviziti Uygulama (PWA/APK) Olarak Yükle" aria-label="Kartviziti Telefona Yükle">
+                  <Download className="w-4 h-4" />
+                </button>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-4">

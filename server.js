@@ -4637,19 +4637,12 @@ app.get('/api/auth/verify-email/:token', publicReadLimiter, [
   );
 });
 
-// Dynamic per-card manifest endpoint
-app.get('/manifest/:slug.json', publicReadLimiter, [
-  identifierValidation
-], handleValidationErrors, async (req, res, next) => {
-  // Get original identifier (before lowercasing) to preserve short code case
-  const originalIdentifier = req.params.slug;
-  // Check if it's a short code (exactly 7 alphanumeric chars) - case sensitive
-  const isShortCode = /^[a-zA-Z0-9]{7}$/.test(originalIdentifier);
-  // Use original for short codes, lowercase for slugs
+// Shared helper to serve dynamic per-card Web App Manifest (supports /:slug.json and /:orgSlug/:cardSlug.json)
+async function serveDynamicCardManifest({ orgSlug, identifierParam, res, next }) {
+  const originalIdentifier = String(identifierParam || '').trim();
+  const isShortCode = !orgSlug && /^[a-zA-Z0-9]{7}$/.test(originalIdentifier);
   const identifier = isShortCode ? originalIdentifier : originalIdentifier.toLowerCase();
-  
 
-  // Load base manifest from disk (fallback if needed)
   let baseManifest = {
     short_name: 'Kardly.site',
     name: 'Kardly.site',
@@ -4658,68 +4651,85 @@ app.get('/manifest/:slug.json', publicReadLimiter, [
     background_color: '#0B0E22',
     theme_color: '#F43F7A',
     icons: [
-      { src: '/graphics/Kardly_Logo_Device.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }
+      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
     ]
   };
 
   try {
     const manifestPath = path.join(__dirname, 'public', 'manifest.json');
-    try {
-      const raw = await fs.promises.readFile(manifestPath, 'utf8');
-      const parsed = JSON.parse(raw);
-      baseManifest = {
-        short_name: parsed.short_name || baseManifest.short_name,
-        name: parsed.name || baseManifest.name,
-        start_url: parsed.start_url || baseManifest.start_url,
-        display: parsed.display || baseManifest.display,
-        background_color: parsed.background_color || baseManifest.background_color,
-        theme_color: parsed.theme_color || baseManifest.theme_color,
-        icons: Array.isArray(parsed.icons) && parsed.icons.length > 0 ? parsed.icons : baseManifest.icons
-      };
-    } catch (readErr) {
-      // File doesn't exist or can't be read - use default manifest
-      // This is fine, we have a fallback
-    }
-  } catch (err) {
-    console.error('Failed to read base manifest:', err);
+    const raw = await fs.promises.readFile(manifestPath, 'utf8');
+    const parsed = JSON.parse(raw);
+    baseManifest = {
+      short_name: parsed.short_name || baseManifest.short_name,
+      name: parsed.name || baseManifest.name,
+      start_url: parsed.start_url || baseManifest.start_url,
+      display: parsed.display || baseManifest.display,
+      background_color: parsed.background_color || baseManifest.background_color,
+      theme_color: parsed.theme_color || baseManifest.theme_color,
+      icons: Array.isArray(parsed.icons) && parsed.icons.length > 0 ? parsed.icons : baseManifest.icons
+    };
+  } catch (readErr) {
+    // fallback is fine
   }
 
-  // Look up card by short_code or slug - need both data and slug for icon generation
-  const query = isShortCode 
-    ? "SELECT data, slug FROM cards WHERE short_code = ?"
-    : "SELECT data, slug FROM cards WHERE slug = ?";
-    
-  db.get(query, [identifier], (err, row) => {
+  let query;
+  let params;
+  if (orgSlug) {
+    query = `
+      SELECT c.data, c.slug, c.short_code, o.slug AS org_slug
+      FROM cards c
+      JOIN users u ON c.user_id = u.id
+      JOIN organisations o ON u.organisation_id = o.id
+      WHERE LOWER(o.slug) = LOWER(?) AND LOWER(c.slug) = LOWER(?)
+      LIMIT 1
+    `;
+    params = [String(orgSlug).trim(), identifier];
+  } else if (isShortCode) {
+    query = "SELECT data, slug, short_code, NULL AS org_slug FROM cards WHERE short_code = ? LIMIT 1";
+    params = [identifier];
+  } else {
+    query = "SELECT data, slug, short_code, NULL AS org_slug FROM cards WHERE LOWER(slug) = LOWER(?) LIMIT 1";
+    params = [identifier];
+  }
+
+  db.get(query, params, (err, row) => {
     if (err) return next(err);
-    
     if (!row) {
       return res.status(404).json({ error: 'Card not found' });
     }
 
-    // Use the actual card slug for icon generation (not the short code or org slug)
     const cardSlug = row.slug;
-    
     let cardName = 'Kardly.site Kartvizit';
+    let cardTitle = '';
+    let cardCompany = '';
     if (row && row.data) {
       try {
         const parsed = JSON.parse(row.data);
         const first = (parsed.personal?.firstName || '').trim();
         const last = (parsed.personal?.lastName || '').trim();
         const full = `${first} ${last}`.trim();
-        cardName = full || parsed.personal?.company || cardName;
+        cardTitle = (parsed.personal?.title || '').trim();
+        cardCompany = (parsed.personal?.company || '').trim();
+        cardName = full || cardCompany || cardName;
       } catch (e) {
         // fallback to default cardName
       }
     }
 
-    // Use the identifier from URL for start_url while keeping root scope '/'
-    // so installed card PWAs can seamlessly open OCR scanner & team panel inside the app
-    const startUrl = `/${identifier}/`;
+    const startUrl = row.org_slug
+      ? `/${row.org_slug}/${cardSlug}`
+      : `/${originalIdentifier}`;
+
     const manifest = {
       ...baseManifest,
       id: startUrl,
       name: cardName,
       short_name: cardName.length > 20 ? cardName.slice(0, 20) : cardName,
+      description: cardTitle
+        ? `${cardName} — ${cardTitle}${cardCompany ? ` (${cardCompany})` : ''}`
+        : `${cardName} — Dijital Kartvizit`,
       start_url: startUrl,
       scope: '/',
       icons: [
@@ -4730,7 +4740,32 @@ app.get('/manifest/:slug.json', publicReadLimiter, [
       ]
     };
 
+    res.set('Cache-Control', 'no-cache');
     res.json(manifest);
+  });
+}
+
+// Dynamic per-card manifest endpoints (both /:orgSlug/:cardSlug.json and /:slug.json)
+app.get('/manifest/:orgSlug/:cardSlug.json', publicReadLimiter, [
+  param('orgSlug').trim().matches(/^[a-zA-Z0-9-]+$/).withMessage('Invalid org identifier'),
+  param('cardSlug').trim().matches(/^[a-zA-Z0-9-]+$/).withMessage('Invalid card identifier')
+], handleValidationErrors, (req, res, next) => {
+  return serveDynamicCardManifest({
+    orgSlug: req.params.orgSlug,
+    identifierParam: req.params.cardSlug,
+    res,
+    next
+  });
+});
+
+app.get('/manifest/:slug.json', publicReadLimiter, [
+  identifierValidation
+], handleValidationErrors, (req, res, next) => {
+  return serveDynamicCardManifest({
+    orgSlug: null,
+    identifierParam: req.params.slug,
+    res,
+    next
   });
 });
 
@@ -6897,6 +6932,15 @@ async function injectMetaTags(html, cardIdentifier, displayIdentifier) {
     return html; // Card not found, return unmodified HTML
   }
 
+  // Point manifest link directly to this specific employee card's manifest in SSR HTML
+  const perCardManifestHref = `/manifest/${escapeXml(displayIdentifier)}.json`;
+  if (/<link[^>]*id=["']pwa-manifest["'][^>]*>/i.test(html)) {
+    html = html.replace(
+      /<link[^>]*id=["']pwa-manifest["'][^>]*>/i,
+      `<link rel="manifest" id="pwa-manifest" href="${perCardManifestHref}" />`
+    );
+  }
+
   try {
     const cardData = JSON.parse(cardRow.data);
     const privacy = cardData.privacy || {};
@@ -6945,6 +6989,7 @@ async function injectMetaTags(html, cardIdentifier, displayIdentifier) {
 
     const metaTags = `
         <title>${fullName} - Digital Business Card</title>
+        <meta name="apple-mobile-web-app-title" content="${fullName || 'Kardly.site'}">
         <meta name="description" content="${description}">
         <meta property="og:url" content="${escapeXml(cardUrl)}">
         <meta property="og:title" content="${fullName}">
