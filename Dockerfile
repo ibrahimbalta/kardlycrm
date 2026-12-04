@@ -20,7 +20,7 @@ WORKDIR /app
 
 # Install fontconfig & fonts for SVG text rendering in preview images
 COPY fonts/ ./fonts
-RUN apt-get update && apt-get install -y --no-install-recommends fontconfig \
+RUN apt-get update && apt-get install -y --no-install-recommends fontconfig curl \
     && mkdir -p /usr/share/fonts/truetype/atkinson-hyperlegible \
     && cp ./fonts/*.ttf /usr/share/fonts/truetype/atkinson-hyperlegible/ \
     && fc-cache -f /usr/share/fonts/ \
