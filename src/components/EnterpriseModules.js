@@ -1,0 +1,2481 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Users, BarChart3, MapPin, Upload, QrCode, Download, Search,
+  Check, X, Trash2, Printer, Phone, Mail, Building2, ArrowRight,
+  ShieldAlert, RefreshCw, Plus, Edit3, FileSpreadsheet, ExternalLink,
+  CheckCircle2, Sparkles, MessageCircle, Eye, UserCheck, Camera, User, ShieldCheck, Calendar, Save,
+  Globe, Share2, FileText
+} from 'lucide-react';
+import { LOCAL_PLATFORMS } from './TurkeyBusinessModules';
+
+/* ==========================================================================
+   1. VISITOR LEAD CAPTURE MODAL (Public Card -> POST /api/leads)
+   ========================================================================== */
+export function LeadCaptureModal({
+  isOpen,
+  onClose,
+  cardOwnerName,
+  companyName,
+  slug,
+  shortCode,
+  orgSlug,
+  corporateLead = false,
+  accentColor = '#F43F7A',
+  whatsappLink,
+  kvkkEnabled = true,
+  kvkkText = '',
+}) {
+  const [form, setForm] = useState({
+    visitorName: '',
+    visitorCompany: '',
+    visitorTitle: '',
+    visitorPhone: '',
+    visitorEmail: '',
+    notes: '',
+  });
+  const [kvkkAccepted, setKvkkAccepted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState('');
+
+  if (!isOpen) return null;
+
+  const defaultKvkkText = kvkkText || `${companyName || 'Firma'} tarafından iletişim bilgilerimin 6698 sayılı KVKK kapsamında teklif ve bilgilendirme amacıyla işlenmesini kabul ediyorum.`;
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!form.visitorName.trim() || form.visitorName.trim().length < 2) {
+      setError('Lütfen adınızı ve soyadınızı girin.');
+      return;
+    }
+    if (kvkkEnabled && !kvkkAccepted) {
+      setError('Lütfen devam etmek için KVKK aydınlatma ve açık rıza onay kutusunu işaretleyin.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...form,
+          kvkkAccepted: kvkkEnabled ? kvkkAccepted : true,
+          slug,
+          shortCode,
+          orgSlug,
+          corporateLead,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error || 'Bilgileriniz gönderilemedi.');
+      } else {
+        setSubmitted(true);
+      }
+    } catch (err) {
+      setError('Bağlantı hatası. Lütfen tekrar deneyin.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const resetAndClose = () => {
+    setSubmitted(false);
+    setError('');
+    setKvkkAccepted(false);
+    setForm({
+      visitorName: '',
+      visitorCompany: '',
+      visitorTitle: '',
+      visitorPhone: '',
+      visitorEmail: '',
+      notes: '',
+    });
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in">
+      <div className="w-full max-w-md rounded-3xl bg-card dark:bg-card-dark border border-border dark:border-border-dark shadow-2xl overflow-hidden">
+        <div
+          className="px-6 py-4 text-white flex items-center justify-between"
+          style={{ backgroundColor: accentColor }}
+        >
+          <div>
+            <h3 className="font-extrabold text-base">İletişim Bilgilerini Paylaş</h3>
+            <p className="text-xs text-white/85">
+              {cardOwnerName} ({companyName || 'Kurumsal Ekip'}) ile tanışın
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={resetAndClose}
+            className="w-8 h-8 rounded-full bg-black/20 hover:bg-black/30 flex items-center justify-center"
+            aria-label="Kapat"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-6">
+          {submitted ? (
+            <div className="text-center space-y-4 py-3">
+              <div className="w-14 h-14 mx-auto rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <CheckCircle2 className="w-8 h-8" />
+              </div>
+              <div>
+                <h4 className="font-extrabold text-lg text-text-primary dark:text-text-primary-dark">
+                  Bilgileriniz Kaydedildi!
+                </h4>
+                <p className="text-sm text-text-muted dark:text-text-muted-dark mt-1">
+                  {cardOwnerName} en kısa sürede sizinle iletişime geçecektir.
+                </p>
+              </div>
+              <div className="flex flex-col gap-2 pt-2">
+                {whatsappLink && (
+                  <a
+                    href={whatsappLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-3 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2"
+                  >
+                    <MessageCircle className="w-4 h-4" /> WhatsApp’tan da Yaz
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={resetAndClose}
+                  className="w-full py-2.5 rounded-full bg-surface dark:bg-surface-dark text-text-primary dark:text-text-primary-dark font-bold text-sm"
+                >
+                  Karta Dön
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-3">
+              {error && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 text-xs font-semibold">
+                  {error}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark mb-1">
+                  Adınız Soyadınız *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={form.visitorName}
+                  onChange={(e) => setForm((p) => ({ ...p, visitorName: e.target.value }))}
+                  placeholder="Örn. Ahmet Yılmaz"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm text-text-primary dark:text-text-primary-dark focus:outline-none focus:ring-2 focus:ring-action"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark mb-1">
+                    Firma / Kurum
+                  </label>
+                  <input
+                    type="text"
+                    value={form.visitorCompany}
+                    onChange={(e) => setForm((p) => ({ ...p, visitorCompany: e.target.value }))}
+                    placeholder="Örn. Atlas Lojistik"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm text-text-primary dark:text-text-primary-dark focus:outline-none focus:ring-2 focus:ring-action"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark mb-1">
+                    Unvan
+                  </label>
+                  <input
+                    type="text"
+                    value={form.visitorTitle}
+                    onChange={(e) => setForm((p) => ({ ...p, visitorTitle: e.target.value }))}
+                    placeholder="Örn. Satın Alma Md."
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm text-text-primary dark:text-text-primary-dark focus:outline-none focus:ring-2 focus:ring-action"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark mb-1">
+                    Telefon
+                  </label>
+                  <input
+                    type="tel"
+                    value={form.visitorPhone}
+                    onChange={(e) => setForm((p) => ({ ...p, visitorPhone: e.target.value }))}
+                    placeholder="+90 5XX XXX XX XX"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm text-text-primary dark:text-text-primary-dark focus:outline-none focus:ring-2 focus:ring-action"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark mb-1">
+                    E-Posta
+                  </label>
+                  <input
+                    type="email"
+                    value={form.visitorEmail}
+                    onChange={(e) => setForm((p) => ({ ...p, visitorEmail: e.target.value }))}
+                    placeholder="ad@firma.com"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm text-text-primary dark:text-text-primary-dark focus:outline-none focus:ring-2 focus:ring-action"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark mb-1">
+                  Not / Görüşme Konusu
+                </label>
+                <textarea
+                  rows={2}
+                  value={form.notes}
+                  onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
+                  placeholder="Fuar görüşmesi, teklif talebi vb."
+                  className="w-full px-3.5 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm text-text-primary dark:text-text-primary-dark focus:outline-none focus:ring-2 focus:ring-action"
+                />
+              </div>
+
+              {kvkkEnabled && (
+                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark cursor-pointer text-[11px] leading-relaxed text-text-secondary dark:text-text-secondary-dark">
+                  <input
+                    type="checkbox"
+                    checked={kvkkAccepted}
+                    onChange={(e) => setKvkkAccepted(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 text-action rounded shrink-0"
+                  />
+                  <span>
+                    <strong className="text-text-primary dark:text-text-primary-dark">KVKK Onayı:</strong> {defaultKvkkText}
+                  </span>
+                </label>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-3 rounded-full font-bold text-sm text-white shadow-lg transition-opacity hover:opacity-90 disabled:opacity-50"
+                style={{ backgroundColor: accentColor }}
+              >
+                {submitting ? 'Gönderiliyor...' : 'Bilgilerimi Firmaya Gönder'}
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ==========================================================================
+   2. SUSPENDED / OFFBOARDING REDIRECT VIEW
+   ========================================================================== */
+export function SuspendedCardView({ data, settings, onNavigate }) {
+  const company = data?.personal?.company || settings?.default_organisation || 'Kurumsal Ekip';
+  const logoUrl = settings?.company_logo_url || data?._orgBrand?.companyLogoUrl || '';
+  const off = data?.offboarding || {};
+  const redirectType = off.redirectType || 'message';
+  const orgSlug = data?._orgSlug || '';
+  const redirectPath = off.redirectSlug
+    ? (orgSlug ? `/${orgSlug}/${off.redirectSlug}` : `/${off.redirectSlug}`)
+    : null;
+
+  return (
+    <div className="min-h-screen bg-main dark:bg-main-dark flex items-center justify-center p-4">
+      <div className="w-full max-w-md rounded-3xl bg-card dark:bg-card-dark border border-border dark:border-border-dark shadow-2xl p-8 text-center space-y-5">
+        {logoUrl ? (
+          <img src={logoUrl} alt={company} className="h-14 mx-auto object-contain rounded-xl" />
+        ) : (
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+            <ShieldAlert className="w-7 h-7" />
+          </div>
+        )}
+
+        <div className="space-y-2">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 text-xs font-bold">
+            <span>{company} · Kurumsal Bilgilendirme</span>
+          </div>
+          <h1 className="text-xl font-extrabold text-text-primary dark:text-text-primary-dark">
+            Bu Dijital Kartvizit Devredildi
+          </h1>
+          <p className="text-sm text-text-muted dark:text-text-muted-dark leading-relaxed">
+            {off.redirectMessage ||
+              `${data?.personal?.firstName || 'İlgili'} ${data?.personal?.lastName || 'temsilcimiz'} şu anda bu pozisyonda görev almamaktadır. Talepleriniz için kurumumuzun güncel yetkilisine ulaşabilirsiniz.`}
+          </p>
+        </div>
+
+        <div className="space-y-2.5 pt-2">
+          {redirectType === 'card' && redirectPath && (
+            <button
+              type="button"
+              onClick={() => onNavigate(redirectPath)}
+              className="w-full py-3.5 rounded-full bg-action hover:bg-action-hover text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-action/20"
+            >
+              <span>Yeni Yetkili Temsilciye Geç</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+          {off.contactPhone && (
+            <a
+              href={`tel:${off.contactPhone}`}
+              className="w-full py-3 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-text-primary dark:text-text-primary-dark font-bold text-sm flex items-center justify-center gap-2"
+            >
+              <Phone className="w-4 h-4 text-action" /> {off.contactPhone}
+            </a>
+          )}
+          {off.contactEmail && (
+            <a
+              href={`mailto:${off.contactEmail}`}
+              className="w-full py-3 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-text-primary dark:text-text-primary-dark font-bold text-sm flex items-center justify-center gap-2"
+            >
+              <Mail className="w-4 h-4 text-action" /> {off.contactEmail}
+            </a>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ==========================================================================
+   3. QUICK OFFBOARDING / STATUS MODAL (In /people Dashboard)
+   ========================================================================== */
+export function QuickStatusModal({ card, allCards = [], isOpen, onClose, apiCall, onUpdated, showAlert }) {
+  const [status, setStatus] = useState(card?.status === 'suspended' ? 'suspended' : 'active');
+  const [redirectType, setRedirectType] = useState('card');
+  const [redirectSlug, setRedirectSlug] = useState('');
+  const [redirectMessage, setRedirectMessage] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (card) {
+      setStatus(card.status === 'suspended' ? 'suspended' : 'active');
+    }
+  }, [card]);
+
+  if (!isOpen || !card) return null;
+
+  const peerCards = allCards.filter((c) => c.slug && c.slug !== card.slug && c.status !== 'suspended');
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const res = await apiCall(`/api/admin/cards/${card.userId}/${card.slug}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status,
+          offboarding: {
+            redirectType,
+            redirectSlug,
+            redirectMessage,
+            contactPhone,
+            contactEmail,
+          },
+        }),
+      });
+      if (!res.ok) throw new Error('Durum güncellenemedi');
+      if (showAlert) showAlert(status === 'suspended' ? 'Kartvizit askıya alındı ve devir ayarlandı.' : 'Kartvizit tekrar aktifleştirildi.', 'success');
+      if (onUpdated) onUpdated();
+      onClose();
+    } catch (err) {
+      if (showAlert) showAlert(err.message || 'Bir hata oluştu', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm">
+      <div className="w-full max-w-md rounded-3xl bg-card dark:bg-card-dark border border-border dark:border-border-dark shadow-2xl p-6 space-y-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark">
+              Kart Durumu & Devir (Offboarding)
+            </h3>
+            <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
+              {card.name || card.slug} (/{card.slug})
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-full hover:bg-surface dark:hover:bg-surface-dark">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setStatus('active')}
+            className={`p-3 rounded-2xl border-2 text-left transition-all ${
+              status === 'active' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-900/20' : 'border-border dark:border-border-dark'
+            }`}
+          >
+            <div className="font-bold text-sm text-emerald-700 dark:text-emerald-300">Aktif Yayında</div>
+            <div className="text-[11px] text-text-muted dark:text-text-muted-dark mt-0.5">Kartvizit normal görünür</div>
+          </button>
+          <button
+            type="button"
+            onClick={() => setStatus('suspended')}
+            className={`p-3 rounded-2xl border-2 text-left transition-all ${
+              status === 'suspended' ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-900/20' : 'border-border dark:border-border-dark'
+            }`}
+          >
+            <div className="font-bold text-sm text-amber-700 dark:text-amber-300">Askıya Al / Devret</div>
+            <div className="text-[11px] text-text-muted dark:text-text-muted-dark mt-0.5">NFC/QR boşa düşmez</div>
+          </button>
+        </div>
+
+        {status === 'suspended' && (
+          <div className="space-y-3 p-4 rounded-2xl bg-surface/70 dark:bg-surface-dark/50 border border-border-subtle dark:border-border-dark">
+            <div>
+              <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark mb-1">
+                Yönlendirme Tipi
+              </label>
+              <select
+                value={redirectType}
+                onChange={(e) => setRedirectType(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs font-semibold"
+              >
+                <option value="card">Başka Çalışan Kartına Yönlendir</option>
+                <option value="message">Kurumsal Bilgi & Santral Göster</option>
+              </select>
+            </div>
+
+            {redirectType === 'card' && (
+              <div>
+                <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark mb-1">
+                  Yeni Yetkili Kartı
+                </label>
+                <select
+                  value={redirectSlug}
+                  onChange={(e) => setRedirectSlug(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs font-semibold"
+                >
+                  <option value="">— Kart Seçin —</option>
+                  {peerCards.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.name || c.slug} ({c.title || c.slug})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark mb-1">
+                Ziyaretçi Mesajı (Opsiyonel)
+              </label>
+              <textarea
+                rows={2}
+                value={redirectMessage}
+                onChange={(e) => setRedirectMessage(e.target.value)}
+                placeholder="Örn. Bölge satış talepleriniz için yeni temsilcimizle görüşebilirsiniz."
+                className="w-full px-3 py-2 rounded-xl bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                value={contactPhone}
+                onChange={(e) => setContactPhone(e.target.value)}
+                placeholder="Santral Tel (+90...)"
+                className="px-3 py-2 rounded-xl bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs"
+              />
+              <input
+                type="email"
+                value={contactEmail}
+                onChange={(e) => setContactEmail(e.target.value)}
+                placeholder="info@firma.com"
+                className="px-3 py-2 rounded-xl bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs"
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="flex gap-2 justify-end pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-full bg-surface dark:bg-surface-dark text-xs font-bold"
+          >
+            İptal
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSave}
+            className="px-5 py-2 rounded-full bg-action text-white text-xs font-bold hover:opacity-90 disabled:opacity-50"
+          >
+            {saving ? 'Kaydediliyor...' : 'Kaydet'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ==========================================================================
+   3b. PAPER CARD TEXT/PHOTO SCANNER -> LEAD CAPTURE MODAL
+   ========================================================================== */
+function parseBusinessCardText(rawText = '') {
+  const lines = String(rawText || '')
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^[^A-Za-z0-9ÇĞİÖŞÜçğıöşü+]+/, '').trim())
+    .filter((l) => l.length >= 2);
+
+  const emailMatch = rawText.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  const phoneMatches = rawText.match(/(?:\+?\d[\d\s\-().]{7,}\d)/g) || [];
+  const bestPhone = phoneMatches.find((p) => p.replace(/\D/g, '').length >= 9) || phoneMatches[0] || '';
+  const urlMatch = rawText.match(/(?:https?:\/\/|www\.)[^\s,;]+/i);
+
+  const isTitleLine = (l) => /\b(müdür|müdürü|direktör|direktörü|uzman|uzmanı|yönetici|kurucu|ortak|ceo|cto|cfo|coo|vp|manager|director|head|engineer|developer|designer|mimar|avukat|doktor|dr\.|danışman|temsilci|koordinatör|başkan|genel)\b/i.test(l);
+  const isCompanyLine = (l) => /\b(a\.?ş\.?|ltd\.?|şti\.?|inc\.?|llc|corp|holding|grup|group|teknoloji|lojistik|inşaat|ajans|bilişim|danışmanlık|mühendislik|sanayi|ticaret)\b/i.test(l);
+  const isAddressLine = (l) => /\b(mah\.?|mahalle|cad\.?|cadde|sok\.?|sokak|no:|kat:|daire|bulvar|bulvarı|ilçe|istanbul|ankara|izmir|bursa|antalya|türkiye)\b/i.test(l) || /\b\d{5}\b/.test(l);
+
+  const candidateLines = lines.filter((line) => {
+    if (emailMatch && line.includes(emailMatch[0])) return false;
+    if (bestPhone && line.includes(bestPhone.trim())) return false;
+    if (urlMatch && line.includes(urlMatch[0])) return false;
+    if (/^\d[\d\s\-().]+$/.test(line)) return false;
+    if (/^[A-ZÇĞİÖŞÜ]{1,2}$/.test(line)) return false;
+    if (isAddressLine(line)) return false;
+    return true;
+  });
+
+  let visitorTitle = candidateLines.find(isTitleLine) || '';
+  let visitorCompany = candidateLines.find((l) => l !== visitorTitle && isCompanyLine(l)) || '';
+  const remaining = candidateLines.filter((l) => l !== visitorTitle && l !== visitorCompany);
+
+  let visitorName = remaining[0] || '';
+  if (!visitorTitle && remaining[1]) visitorTitle = remaining[1];
+  if (!visitorCompany && remaining[2]) visitorCompany = remaining[2];
+
+  if (!visitorCompany) {
+    const domainSrc = (emailMatch?.[0]?.split('@')[1] || urlMatch?.[0] || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').split('/')[0];
+    const genericMail = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'icloud.com', 'yandex.com'].includes(domainSrc);
+    if (domainSrc && !genericMail) {
+      const base = domainSrc.split('.')[0];
+      if (base && base.length >= 2) {
+        visitorCompany = base.charAt(0).toUpperCase() + base.slice(1);
+      }
+    }
+  }
+
+  return {
+    visitorName,
+    visitorTitle,
+    visitorCompany,
+    visitorEmail: emailMatch ? emailMatch[0] : '',
+    visitorPhone: bestPhone ? bestPhone.replace(/\s+/g, ' ').trim() : '',
+    notes: rawText.trim().slice(0, 400),
+  };
+}
+
+export function CardScannerLeadModal({ isOpen, onClose, cardList = [], defaultSlug = '', onSaved, showAlert, apiCall }) {
+  const activeCards = cardList.filter((c) => c.slug && c.status !== 'suspended');
+  const [selectedSlug, setSelectedSlug] = useState(defaultSlug || activeCards[0]?.slug || '');
+  const [rawText, setRawText] = useState('');
+  const [previewImg, setPreviewImg] = useState('');
+  const [ocrLoading, setOcrLoading] = useState(false);
+  const [ocrStatusMsg, setOcrStatusMsg] = useState('');
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const videoRef = React.useRef(null);
+  const streamRef = React.useRef(null);
+  const nativeCameraInputRef = React.useRef(null);
+  const galleryInputRef = React.useRef(null);
+  const [form, setForm] = useState({
+    visitorName: '',
+    visitorCompany: '',
+    visitorTitle: '',
+    visitorPhone: '',
+    visitorEmail: '',
+    notes: '',
+  });
+  const [saving, setSaving] = useState(false);
+
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => {
+        try { t.stop(); } catch {}
+      });
+      streamRef.current = null;
+    }
+    setCameraOpen(false);
+  }, []);
+
+  useEffect(() => {
+    if (defaultSlug && !selectedSlug) {
+      setSelectedSlug(defaultSlug);
+    } else if (!selectedSlug && activeCards[0]?.slug) {
+      setSelectedSlug(activeCards[0].slug);
+    }
+  }, [activeCards, defaultSlug, selectedSlug]);
+
+  useEffect(() => {
+    if (!isOpen) stopCamera();
+    return () => stopCamera();
+  }, [isOpen, stopCamera]);
+
+  useEffect(() => {
+    if (cameraOpen && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play().catch(() => {});
+    }
+  }, [cameraOpen]);
+
+  if (!isOpen) return null;
+
+  const runOcrOnImage = async (dataUrl) => {
+    if (!dataUrl) return;
+    setOcrLoading(true);
+    setOcrStatusMsg('Kartvizit görselinden metin okunuyor (OCR)...');
+    try {
+      let res;
+      if (apiCall) {
+        res = await apiCall('/api/admin/ocr-card', {
+          method: 'POST',
+          body: JSON.stringify({ imageDataUrl: dataUrl }),
+        });
+      } else {
+        const csrfRes = await fetch('/api/csrf-token', { credentials: 'include' });
+        const csrfJson = await csrfRes.json().catch(() => ({}));
+        const headers = { 'Content-Type': 'application/json' };
+        if (csrfJson?.csrfToken) headers['X-CSRF-Token'] = csrfJson.csrfToken;
+        res = await fetch('/api/admin/ocr-card', {
+          method: 'POST',
+          headers,
+          credentials: 'include',
+          body: JSON.stringify({ imageDataUrl: dataUrl }),
+        });
+      }
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.error || 'Fotoğraftan metin okunamadı.');
+      }
+      const extracted = String(json.text || '').trim();
+      if (extracted) {
+        setRawText(extracted);
+        const parsed = json.parsed || parseBusinessCardText(extracted);
+        setForm((prev) => ({
+          ...prev,
+          visitorName: parsed.visitorName || prev.visitorName,
+          visitorCompany: parsed.visitorCompany || prev.visitorCompany,
+          visitorTitle: parsed.visitorTitle || prev.visitorTitle,
+          visitorPhone: parsed.visitorPhone || prev.visitorPhone,
+          visitorEmail: parsed.visitorEmail || prev.visitorEmail,
+          notes: parsed.notes || extracted.slice(0, 400),
+        }));
+        setOcrStatusMsg('Fotoğraftaki bilgiler ayıklandı! Gerekirse aşağıdan düzenleyebilirsiniz.');
+      } else {
+        setOcrStatusMsg('Görselde net metin bulunamadı. Daha aydınlık fotoğraf çekin veya metni elle yapıştırın.');
+      }
+    } catch (err) {
+      setOcrStatusMsg(err.message || 'OCR işlemi sırasında hata oluştu.');
+    } finally {
+      setOcrLoading(false);
+    }
+  };
+
+  const handlePhotoSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      setPreviewImg(dataUrl);
+      runOcrOnImage(dataUrl);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleStartLiveCamera = async () => {
+    setOcrStatusMsg('');
+    if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        });
+        streamRef.current = stream;
+        setCameraOpen(true);
+        return;
+      } catch (err) {
+        // Permission denied or no webcam available -> fall back to native OS camera / picker
+      }
+    }
+    if (nativeCameraInputRef.current) {
+      nativeCameraInputRef.current.click();
+    }
+  };
+
+  const handleCaptureSnapshot = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    stopCamera();
+    setPreviewImg(dataUrl);
+    runOcrOnImage(dataUrl);
+  };
+
+  const handleParseText = (textOverride) => {
+    const targetText = typeof textOverride === 'string' ? textOverride : rawText;
+    if (!targetText.trim()) {
+      setOcrStatusMsg('Önce fotoğraf çekin/yükleyin veya kartvizit metnini yapıştırın.');
+      return;
+    }
+    const parsed = parseBusinessCardText(targetText);
+    setForm((prev) => ({
+      ...prev,
+      ...parsed,
+    }));
+    setOcrStatusMsg('Metinden alanlar otomatik ayıklandı.');
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedSlug) {
+      if (showAlert) showAlert('Lütfen lead’in atanacağı bir çalışan kartviziti seçin.', 'error');
+      return;
+    }
+    setSaving(true);
+    try {
+      const targetCard = activeCards.find((c) => c.slug === selectedSlug);
+      const res = await fetch('/api/leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...form,
+          kvkkAccepted: true,
+          source: 'card_scanner',
+          slug: selectedSlug,
+          shortCode: targetCard?.shortCode || '',
+          orgSlug: targetCard?.orgSlug || '',
+        }),
+      });
+      if (!res.ok) throw new Error('Lead kaydedilemedi');
+      if (showAlert) showAlert('Kağıt kartvizit verisi Lead Havuzu’na eklendi!', 'success');
+      if (onSaved) onSaved();
+      stopCamera();
+      onClose();
+    } catch (err) {
+      if (showAlert) showAlert(err.message || 'Hata oluştu', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm">
+      <div className="w-full max-w-xl rounded-3xl bg-card dark:bg-card-dark border border-border dark:border-border-dark shadow-2xl p-5 sm:p-6 max-h-[92vh] overflow-y-auto space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
+              <Camera className="w-5 h-5 text-action" /> Kağıt Kartvizit Tarayıcı -&gt; Lead
+            </h3>
+            <p className="text-xs text-text-muted mt-0.5">
+              Kartvizitin fotoğrafını çekin veya yükleyin; yazılar OCR ile otomatik okunup forma aktarılsın.
+            </p>
+          </div>
+          <button type="button" onClick={() => { stopCamera(); onClose(); }} className="p-1.5 rounded-full hover:bg-surface dark:hover:bg-surface-dark shrink-0">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Live Camera Viewfinder */}
+        {cameraOpen && (
+          <div className="rounded-2xl overflow-hidden bg-black relative border border-border dark:border-border-dark">
+            <video ref={videoRef} autoPlay playsInline muted className="w-full max-h-64 object-cover" />
+            <div className="p-3 bg-black/80 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={stopCamera}
+                className="px-3.5 py-2 rounded-full bg-white/15 text-white text-xs font-bold"
+              >
+                Kamerayı Kapat
+              </button>
+              <button
+                type="button"
+                onClick={handleCaptureSnapshot}
+                className="px-5 py-2 rounded-full bg-action text-white text-xs font-extrabold flex items-center gap-1.5 shadow-lg"
+              >
+                <Camera className="w-4 h-4" /> Fotoğrafı Çek &amp; Oku
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+          <div className="space-y-2">
+            <div
+              onClick={() => galleryInputRef.current?.click()}
+              className="flex flex-col items-center justify-center p-3.5 rounded-2xl border-2 border-dashed border-border dark:border-border-dark hover:border-action cursor-pointer text-xs font-bold gap-2 min-h-[124px] relative overflow-hidden"
+            >
+              {previewImg ? (
+                <img src={previewImg} alt="Kartvizit" className="max-h-28 rounded-xl object-contain" />
+              ) : (
+                <>
+                  <Camera className="w-6 h-6 text-action" />
+                  <span className="text-center">Kartvizit Fotoğrafı Yükle</span>
+                </>
+              )}
+              {ocrLoading && (
+                <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white text-xs font-extrabold gap-1.5">
+                  <RefreshCw className="w-5 h-5 animate-spin" />
+                  <span>Kartvizit Okunuyor...</span>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleStartLiveCamera}
+                disabled={ocrLoading}
+                className="py-2 px-2.5 rounded-xl bg-gradient-to-r from-[#F43F7A] to-[#7C3AED] text-white text-[11px] font-extrabold flex items-center justify-center gap-1 shadow-sm disabled:opacity-50"
+              >
+                <Camera className="w-3.5 h-3.5" /> Kamera Çek
+              </button>
+              <button
+                type="button"
+                onClick={() => galleryInputRef.current?.click()}
+                disabled={ocrLoading}
+                className="py-2 px-2.5 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-bold flex items-center justify-center gap-1 hover:border-action disabled:opacity-50"
+              >
+                <Upload className="w-3.5 h-3.5" /> Dosya Seç
+              </button>
+            </div>
+            <input ref={nativeCameraInputRef} type="file" accept="image/*" capture="environment" onChange={handlePhotoSelect} className="hidden" />
+            <input ref={galleryInputRef} type="file" accept="image/*" onChange={handlePhotoSelect} className="hidden" />
+          </div>
+
+          <div className="space-y-2">
+            <textarea
+              rows={5}
+              value={rawText}
+              onChange={(e) => setRawText(e.target.value)}
+              onPaste={(e) => {
+                const pasted = e.clipboardData?.getData('text');
+                if (pasted) {
+                  setTimeout(() => handleParseText(pasted), 30);
+                }
+              }}
+              placeholder={'Fotoğraf yüklendiğinde burası otomatik dolar veya metni yapıştırın:\nAhmet Demir\nSatış Müdürü\nDemir Lojistik A.Ş.\n+90 532 111 22 33\nahmet@demir.com'}
+              className="w-full p-2.5 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-xs"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => handleParseText()}
+                className="flex-1 py-2 rounded-full bg-[#111633] dark:bg-action text-white text-xs font-bold"
+              >
+                Metinden Otomatik Ayıkla
+              </button>
+              {previewImg && !ocrLoading && (
+                <button
+                  type="button"
+                  onClick={() => runOcrOnImage(previewImg)}
+                  title="Fotoğrafı Tekrar Tara (OCR)"
+                  className="px-3 py-2 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-bold"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {ocrStatusMsg && (
+          <div className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${
+            ocrLoading
+              ? 'bg-action/10 text-action'
+              : ocrStatusMsg.includes('hata') || ocrStatusMsg.includes('okunamadı') || ocrStatusMsg.includes('bulunamadı')
+                ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25'
+                : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
+          }`}>
+            {ocrStatusMsg}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-3 pt-2 border-t border-border-subtle dark:border-border-dark">
+          <div>
+            <label className="block text-xs font-bold mb-1">Lead Hangi Çalışan Kartına Atansın?</label>
+            <select
+              value={selectedSlug}
+              onChange={(e) => setSelectedSlug(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-xs font-semibold"
+            >
+              {activeCards.map((c) => (
+                <option key={c.slug} value={c.slug}>{c.name || c.slug} (/{c.slug})</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input required placeholder="Ad Soyad *" value={form.visitorName} onChange={(e) => setForm((p) => ({ ...p, visitorName: e.target.value }))} className="px-3 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-xs" />
+            <input placeholder="Firma" value={form.visitorCompany} onChange={(e) => setForm((p) => ({ ...p, visitorCompany: e.target.value }))} className="px-3 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-xs" />
+            <input placeholder="Unvan" value={form.visitorTitle} onChange={(e) => setForm((p) => ({ ...p, visitorTitle: e.target.value }))} className="px-3 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-xs" />
+            <input placeholder="Telefon" value={form.visitorPhone} onChange={(e) => setForm((p) => ({ ...p, visitorPhone: e.target.value }))} className="px-3 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-xs" />
+            <input type="email" placeholder="E-posta" value={form.visitorEmail} onChange={(e) => setForm((p) => ({ ...p, visitorEmail: e.target.value }))} className="sm:col-span-2 px-3 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-xs" />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={onClose} className="px-4 py-2 rounded-full bg-surface dark:bg-surface-dark text-xs font-bold">İptal</button>
+            <button type="submit" disabled={saving} className="px-5 py-2 rounded-full bg-action text-white text-xs font-bold">
+              {saving ? 'Kaydediliyor...' : 'Lead Havuzuna Kaydet'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/* ==========================================================================
+   4. ADMIN ENTERPRISE HUB (Leads, Analytics, Branches, Bulk CSV + QR Pack)
+   ========================================================================== */
+export function AdminEnterpriseHub({
+  activeSection,
+  apiCall,
+  userRole,
+  showAlert,
+  onCardsChanged,
+  cardList = [],
+  orgName = '',
+}) {
+  const isOwner = userRole === 'owner';
+
+  // --- Leads State (Mini-CRM) ---
+  const [leads, setLeads] = useState([]);
+  const [leadsLoading, setLeadsLoading] = useState(false);
+  const [leadSearch, setLeadSearch] = useState('');
+  const [leadStatusFilter, setLeadStatusFilter] = useState('');
+  const [showScannerModal, setShowScannerModal] = useState(false);
+  const [editingLeadId, setEditingLeadId] = useState(null);
+  const [leadNoteDraft, setLeadNoteDraft] = useState({ sales_notes: '', follow_up_at: '' });
+  const [savingLeadNote, setSavingLeadNote] = useState(false);
+
+  // --- Analytics State ---
+  const [analytics, setAnalytics] = useState(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+
+  // --- Branches State ---
+  const [branches, setBranches] = useState([]);
+  const [branchesLoading, setBranchesLoading] = useState(false);
+  const [branchForm, setBranchForm] = useState({
+    id: null,
+    name: '',
+    address: '',
+    googleMapsUrl: '',
+    phone: '',
+    localPlatforms: {},
+  });
+  const [savingBranch, setSavingBranch] = useState(false);
+
+  // --- Bulk CSV & QR Pack State ---
+  const [csvText, setCsvText] = useState('');
+  const [bulkBranchId, setBulkBranchId] = useState('');
+  const [sendInvites, setSendInvites] = useState(true);
+  const [bulkImporting, setBulkImporting] = useState(false);
+  const [bulkResult, setBulkResult] = useState(null);
+  const [qrPack, setQrPack] = useState(null);
+  const [qrLoading, setQrLoading] = useState(false);
+
+  const loadLeads = useCallback(async () => {
+    setLeadsLoading(true);
+    try {
+      const qs = new URLSearchParams();
+      if (leadStatusFilter) qs.set('status', leadStatusFilter);
+      if (leadSearch.trim()) qs.set('search', leadSearch.trim());
+      const res = await apiCall(`/api/admin/leads?${qs.toString()}`);
+      if (res.ok) setLeads(await res.json());
+    } finally {
+      setLeadsLoading(false);
+    }
+  }, [apiCall, leadSearch, leadStatusFilter]);
+
+  const loadAnalytics = useCallback(async () => {
+    setAnalyticsLoading(true);
+    try {
+      const res = await apiCall('/api/admin/analytics');
+      if (res.ok) setAnalytics(await res.json());
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  }, [apiCall]);
+
+  const loadBranches = useCallback(async () => {
+    setBranchesLoading(true);
+    try {
+      const res = await apiCall('/api/admin/branches');
+      if (res.ok) setBranches(await res.json());
+    } finally {
+      setBranchesLoading(false);
+    }
+  }, [apiCall]);
+
+  const loadQrPack = useCallback(async () => {
+    if (!isOwner) return;
+    setQrLoading(true);
+    try {
+      const res = await apiCall('/api/admin/cards/qr-pack');
+      if (res.ok) setQrPack(await res.json());
+    } finally {
+      setQrLoading(false);
+    }
+  }, [apiCall, isOwner]);
+
+  useEffect(() => {
+    if (activeSection === 'leads') loadLeads();
+    else if (activeSection === 'analytics') loadAnalytics();
+    else if (activeSection === 'branches') loadBranches();
+    else if (activeSection === 'bulk') {
+      loadBranches();
+      loadQrPack();
+    }
+  }, [activeSection, loadLeads, loadAnalytics, loadBranches, loadQrPack]);
+
+  const handleLeadStatus = async (id, nextStatus) => {
+    const res = await apiCall(`/api/admin/leads/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    if (res.ok) {
+      const json = await res.json().catch(() => ({}));
+      setLeads((prev) => prev.map((l) => (l.id === id ? (json.lead || { ...l, status: nextStatus }) : l)));
+    }
+  };
+
+  const handleSaveLeadNote = async (leadId) => {
+    setSavingLeadNote(true);
+    try {
+      const res = await apiCall(`/api/admin/leads/${leadId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          sales_notes: leadNoteDraft.sales_notes,
+          follow_up_at: leadNoteDraft.follow_up_at,
+        }),
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => ({}));
+        setLeads((prev) => prev.map((l) => (l.id === leadId ? (json.lead || { ...l, ...leadNoteDraft }) : l)));
+        setEditingLeadId(null);
+        if (showAlert) showAlert('Satış notu ve takip tarihi kaydedildi.', 'success');
+      }
+    } finally {
+      setSavingLeadNote(false);
+    }
+  };
+
+  const handleQuickFollowUp = async (lead, channel) => {
+    const senderOrg = orgName || 'firmamız';
+    const senderName = lead.card_owner_name || 'Ekibimiz';
+    const greeting = `Merhaba ${lead.visitor_name || ''}, ${senderOrg} (${senderName}) ile paylaştığınız iletişim bilgileriniz için teşekkür ederiz. Katalog ve teklif detaylarımızı paylaşmak isteriz.`;
+
+    if (lead.status === 'new') {
+      await handleLeadStatus(lead.id, 'contacted');
+    } else {
+      apiCall(`/api/admin/leads/${lead.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ markContacted: true }),
+      }).catch(() => {});
+    }
+
+    if (channel === 'whatsapp' && lead.visitor_phone) {
+      const digits = lead.visitor_phone.replace(/\D/g, '');
+      const normalized = digits.startsWith('0') ? `90${digits.slice(1)}` : digits;
+      window.open(`https://wa.me/${normalized}?text=${encodeURIComponent(greeting)}`, '_blank', 'noopener,noreferrer');
+    } else if (channel === 'email' && lead.visitor_email) {
+      const subject = `${senderOrg} — Tanışma & Katalog`;
+      const body = `${greeting}\n\nSaygılarımızla,\n${senderName}\n${senderOrg}`;
+      window.location.href = `mailto:${lead.visitor_email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    }
+  };
+
+  const handleDeleteLead = async (id) => {
+    const res = await apiCall(`/api/admin/leads/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      setLeads((prev) => prev.filter((l) => l.id !== id));
+    }
+  };
+
+  const handleSaveBranch = async (e) => {
+    e.preventDefault();
+    if (!branchForm.name.trim()) return;
+    setSavingBranch(true);
+    try {
+      const url = branchForm.id ? `/api/admin/branches/${branchForm.id}` : '/api/admin/branches';
+      const method = branchForm.id ? 'PUT' : 'POST';
+      const res = await apiCall(url, {
+        method,
+        body: JSON.stringify(branchForm),
+      });
+      if (res.ok) {
+        if (showAlert) showAlert(branchForm.id ? 'Şube güncellendi.' : 'Yeni şube eklendi.', 'success');
+        setBranchForm({ id: null, name: '', address: '', googleMapsUrl: '', phone: '', localPlatforms: {} });
+        loadBranches();
+      }
+    } finally {
+      setSavingBranch(false);
+    }
+  };
+
+  const handleDeleteBranch = async (id) => {
+    const res = await apiCall(`/api/admin/branches/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      setBranches((prev) => prev.filter((b) => b.id !== id));
+    }
+  };
+
+  const parseCsvRows = (raw) => {
+    const lines = raw
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length === 0) return [];
+    const firstLower = lines[0].toLowerCase();
+    const startIdx = (firstLower.includes('ad') || firstLower.includes('first')) ? 1 : 0;
+    const rows = [];
+    for (let i = startIdx; i < lines.length; i++) {
+      const cols = lines[i].split(/[;,]/).map((c) => c.trim().replace(/^"|"$/g, ''));
+      if (!cols[0] && !cols[1]) continue;
+      rows.push({
+        firstName: cols[0] || '',
+        lastName: cols[1] || '',
+        title: cols[2] || '',
+        email: cols[3] || '',
+        phone: cols[4] || '',
+        location: cols[5] || '',
+        branchId: bulkBranchId || null,
+      });
+    }
+    return rows;
+  };
+
+  const handleCsvFileUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setCsvText(String(reader.result || ''));
+    reader.readAsText(file, 'UTF-8');
+    e.target.value = '';
+  };
+
+  const handleBulkImportSubmit = async () => {
+    const parsedRows = parseCsvRows(csvText);
+    if (parsedRows.length === 0) {
+      if (showAlert) showAlert('Lütfen geçerli en az 1 çalışan satırı girin veya CSV yükleyin.', 'error');
+      return;
+    }
+    setBulkImporting(true);
+    setBulkResult(null);
+    try {
+      const res = await apiCall('/api/admin/cards/bulk-import', {
+        method: 'POST',
+        body: JSON.stringify({ rows: parsedRows, sendInvites }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'İçe aktarma başarısız');
+      setBulkResult(json);
+      if (showAlert) showAlert(`${json.createdCount} çalışan kartı başarıyla oluşturuldu.`, 'success');
+      if (onCardsChanged) onCardsChanged();
+      loadQrPack();
+    } catch (err) {
+      if (showAlert) showAlert(err.message || 'İçe aktarma hatası', 'error');
+    } finally {
+      setBulkImporting(false);
+    }
+  };
+
+  const downloadSampleCsv = () => {
+    const sample =
+      '\uFEFFAd;Soyad;Unvan;Eposta;Telefon;Konum\r\n' +
+      'Ahmet;Yılmaz;Bölge Satış Müdürü;ahmet@firma.com;+905321112233;İstanbul\r\n' +
+      'Zeynep;Demir;Müşteri İlişkileri Uzmanı;zeynep@firma.com;+905334445566;Ankara';
+    const blob = new Blob([sample], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'kardly-ekip-sablon.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadNfcCsv = () => {
+    if (!qrPack?.items?.length) return;
+    const esc = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['Ad Soyad', 'Unvan', 'E-Posta', 'Telefon', 'Kisa Link (NFC)', 'Tam Link'].map(esc).join(','),
+      ...qrPack.items.map((it) =>
+        [it.name, it.title, it.email, it.phone, it.shortUrl, it.fullUrl].map(esc).join(',')
+      ),
+    ];
+    const blob = new Blob(['\uFEFF' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${qrPack.orgSlug || 'kardly'}-nfc-listesi.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  /* -------------------- TAB: LEADS CRM POOL -------------------- */
+  if (activeSection === 'leads') {
+    const PIPELINE_STAGES = [
+      { id: '', label: 'Tümü' },
+      { id: 'new', label: 'Yeni', badgeClass: 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300' },
+      { id: 'contacted', label: 'Arandı', badgeClass: 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300' },
+      { id: 'quoted', label: 'Teklif Verildi', badgeClass: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' },
+      { id: 'won', label: 'Kazanıldı', badgeClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' },
+      { id: 'archived', label: 'Arşiv', badgeClass: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' },
+    ];
+    const getStageMeta = (st) => PIPELINE_STAGES.find((s) => s.id === st) || PIPELINE_STAGES[1];
+
+    return (
+      <div className="space-y-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-extrabold text-text-primary dark:text-text-primary-dark">
+              Mini-CRM &amp; Lead Takip Havuzu
+            </h2>
+            <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
+              KVKK onaylı müşteri kayıtlarını satış aşamalarına göre takip edin, not ekleyin ve tek tıkla dönüş yapın.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowScannerModal(true)}
+              className="px-4 py-2 rounded-full bg-action text-white text-xs font-bold flex items-center gap-1.5 shadow-sm hover:opacity-90"
+            >
+              <Camera className="w-3.5 h-3.5" /> Kartvizit Tara / Çözümle
+            </button>
+            <a
+              href="/api/admin/leads/export.csv"
+              className="px-4 py-2 rounded-full bg-confirm dark:bg-confirm-dark text-confirm-text dark:text-confirm-text-dark text-xs font-bold flex items-center gap-1.5 shadow-sm hover:opacity-90"
+            >
+              <Download className="w-3.5 h-3.5" /> Excel / CSV İndir
+            </a>
+          </div>
+        </div>
+        <CardScannerLeadModal
+          isOpen={showScannerModal}
+          onClose={() => setShowScannerModal(false)}
+          cardList={cardList}
+          onSaved={loadLeads}
+          showAlert={showAlert}
+          apiCall={apiCall}
+        />
+
+        {/* Mini-CRM Pipeline Stage Filter Pills */}
+        <div className="flex flex-wrap items-center gap-2">
+          {PIPELINE_STAGES.map((st) => {
+            const active = leadStatusFilter === st.id;
+            return (
+              <button
+                key={st.id || 'all'}
+                type="button"
+                onClick={() => setLeadStatusFilter(st.id)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border transition-all ${
+                  active
+                    ? 'bg-action text-white border-action shadow-sm'
+                    : 'bg-card dark:bg-card-dark border-border dark:border-border-dark text-text-secondary hover:border-action/50'
+                }`}
+              >
+                {st.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={leadSearch}
+              onChange={(e) => setLeadSearch(e.target.value)}
+              placeholder="Müşteri adı, firma, satış notu veya temsilci ara..."
+              className="w-full pl-10 pr-4 py-2.5 rounded-full bg-card dark:bg-card-dark border border-border dark:border-border-dark text-sm"
+            />
+          </div>
+        </div>
+
+        {leadsLoading ? (
+          <div className="p-10 text-center text-sm text-text-muted">Yükleniyor...</div>
+        ) : leads.length === 0 ? (
+          <div className="p-10 rounded-3xl bg-card dark:bg-card-dark border border-border dark:border-border-dark text-center space-y-2">
+            <Users className="w-8 h-8 mx-auto text-text-muted opacity-60" />
+            <div className="font-bold text-sm text-text-primary dark:text-text-primary-dark">Henüz kaydedilen lead yok</div>
+            <p className="text-xs text-text-muted dark:text-text-muted-dark max-w-md mx-auto">
+              Ziyaretçiler kartvizitlerinizde "Bilgilerini Gönder" formunu doldurduğunda burada listelenir.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {leads.map((lead) => {
+              const stageMeta = getStageMeta(lead.status);
+              const isEditingNote = editingLeadId === lead.id;
+              return (
+              <div
+                key={lead.id}
+                className="rounded-3xl p-5 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm flex flex-col justify-between gap-3.5"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h4 className="font-extrabold text-base text-text-primary dark:text-text-primary-dark truncate">
+                        {lead.visitor_name}
+                      </h4>
+                      <div className="text-xs font-semibold text-action truncate">
+                        {lead.visitor_company || 'Bireysel'} {lead.visitor_title ? `· ${lead.visitor_title}` : ''}
+                      </div>
+                    </div>
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${stageMeta.badgeClass}`}>
+                      {stageMeta.label}
+                    </span>
+                  </div>
+
+                  {/* KVKK Audit Proof Pill */}
+                  {lead.kvkk_accepted === 1 && (
+                    <div
+                      title={`Onay Zamanı: ${lead.kvkk_accepted_at || lead.created_at} • IP: ${lead.kvkk_ip || '-'}`}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold"
+                    >
+                      <ShieldCheck className="w-3 h-3" />
+                      <span>
+                        KVKK Onaylı
+                        {lead.kvkk_accepted_at ? ` · ${new Date(lead.kvkk_accepted_at).toLocaleDateString('tr-TR')}` : ''}
+                        {lead.kvkk_ip ? ` · ${lead.kvkk_ip}` : ''}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="text-xs space-y-1 text-text-secondary dark:text-text-secondary-dark pt-0.5">
+                    {lead.visitor_phone && (
+                      <div className="flex items-center gap-1.5">
+                        <Phone className="w-3.5 h-3.5 text-action shrink-0" />
+                        <a href={`tel:${lead.visitor_phone}`} className="hover:underline">{lead.visitor_phone}</a>
+                      </div>
+                    )}
+                    {lead.visitor_email && (
+                      <div className="flex items-center gap-1.5 truncate">
+                        <Mail className="w-3.5 h-3.5 text-action shrink-0" />
+                        <a href={`mailto:${lead.visitor_email}`} className="truncate hover:underline">{lead.visitor_email}</a>
+                      </div>
+                    )}
+                    {lead.notes && (
+                      <p className="p-2.5 rounded-xl bg-surface dark:bg-surface-dark text-[11px] text-text-muted dark:text-text-muted-dark mt-1.5">
+                        <b>Ziyaretçi Notu:</b> {lead.notes}
+                      </p>
+                    )}
+                    {(lead.sales_notes || lead.follow_up_at) && !isEditingNote && (
+                      <div className="p-2.5 rounded-xl bg-action/5 border border-action/20 text-[11px] space-y-1">
+                        {lead.sales_notes && (
+                          <div className="text-text-primary dark:text-text-primary-dark">
+                            <b>Satış Notu:</b> {lead.sales_notes}
+                          </div>
+                        )}
+                        {lead.follow_up_at && (
+                          <div className="inline-flex items-center gap-1 text-action font-bold">
+                            <Calendar className="w-3 h-3" />
+                            <span>Takip: {lead.follow_up_at}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 1-Click Follow-Up Buttons */}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {lead.visitor_phone && (
+                      <button
+                        type="button"
+                        onClick={() => handleQuickFollowUp(lead, 'whatsapp')}
+                        className="px-2.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
+                      >
+                        <MessageCircle className="w-3 h-3" /> WhatsApp Şablonu
+                      </button>
+                    )}
+                    {lead.visitor_email && (
+                      <button
+                        type="button"
+                        onClick={() => handleQuickFollowUp(lead, 'email')}
+                        className="px-2.5 py-1.5 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark hover:border-action text-text-primary dark:text-text-primary-dark text-[11px] font-bold inline-flex items-center gap-1"
+                      >
+                        <Mail className="w-3 h-3 text-action" /> E-Posta Dönüş
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isEditingNote) {
+                          setEditingLeadId(null);
+                        } else {
+                          setEditingLeadId(lead.id);
+                          setLeadNoteDraft({
+                            sales_notes: lead.sales_notes || '',
+                            follow_up_at: lead.follow_up_at || '',
+                          });
+                        }
+                      }}
+                      className="px-2.5 py-1.5 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark hover:border-action text-text-secondary text-[11px] font-bold inline-flex items-center gap-1"
+                    >
+                      <Edit3 className="w-3 h-3" /> {isEditingNote ? 'Kapat' : 'Not / Takip'}
+                    </button>
+                  </div>
+
+                  {/* Inline Sales Note & Follow-Up Editor */}
+                  {isEditingNote && (
+                    <div className="p-3 rounded-2xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark space-y-2">
+                      <textarea
+                        rows={2}
+                        value={leadNoteDraft.sales_notes}
+                        onChange={(e) => setLeadNoteDraft((d) => ({ ...d, sales_notes: e.target.value }))}
+                        placeholder="Görüşme notu, teklif tutarı, sonraki adım..."
+                        className="w-full px-3 py-2 rounded-xl bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs"
+                      />
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="date"
+                          value={leadNoteDraft.follow_up_at}
+                          onChange={(e) => setLeadNoteDraft((d) => ({ ...d, follow_up_at: e.target.value }))}
+                          className="flex-1 px-2.5 py-1.5 rounded-xl bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs"
+                        />
+                        <button
+                          type="button"
+                          disabled={savingLeadNote}
+                          onClick={() => handleSaveLeadNote(lead.id)}
+                          className="px-3.5 py-1.5 rounded-xl bg-action text-white text-xs font-extrabold inline-flex items-center gap-1"
+                        >
+                          <Save className="w-3 h-3" /> {savingLeadNote ? '...' : 'Kaydet'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-3 border-t border-border-subtle dark:border-border-dark flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-text-muted dark:text-text-muted-dark truncate">
+                    Kart: <b>{lead.card_owner_name || lead.card_slug}</b>
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      value={lead.status}
+                      onChange={(e) => handleLeadStatus(lead.id, e.target.value)}
+                      className="px-2.5 py-1 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-[11px] font-bold"
+                    >
+                      <option value="new">Yeni</option>
+                      <option value="contacted">Arandı / Görüşüldü</option>
+                      <option value="quoted">Teklif Verildi</option>
+                      <option value="won">Kazanıldı</option>
+                      <option value="archived">Arşiv</option>
+                    </select>
+                    {isOwner && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteLead(lead.id)}
+                        className="p-1.5 rounded-full text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/20"
+                        title="Sil"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  /* -------------------- TAB: ANALYTICS -------------------- */
+  if (activeSection === 'analytics') {
+    const totals = analytics?.totals || {};
+    const maxViews = Math.max(1, ...(analytics?.daily || []).map((d) => (d.views || 0) + (d.actions || 0)));
+
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-xl font-extrabold text-text-primary dark:text-text-primary-dark">
+              Kurumsal Kartvizit Analitiği
+            </h2>
+            <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
+              KVKK dostu anonim görüntülenme, rehbere kaydetme ve saha etkileşim istatistikleri.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={loadAnalytics}
+            className="px-3.5 py-2 rounded-full bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs font-bold flex items-center gap-1.5"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${analyticsLoading ? 'animate-spin' : ''}`} /> Yenile
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {[
+            { label: 'Görüntülenme', value: totals.view || 0, color: 'text-action' },
+            { label: 'Rehbere Kayıt (.vcf)', value: totals.vcard || 0, color: 'text-emerald-600' },
+            { label: 'QR Tarama', value: totals.qr_scan || 0, color: 'text-indigo-600' },
+            { label: 'WhatsApp / Arama', value: (totals.whatsapp || 0) + (totals.call || 0) + (totals.email || 0), color: 'text-amber-600' },
+            { label: 'Randevu / PDF / Yorum', value: (totals.booking_click || 0) + (totals.pdf_click || 0) + (totals.video_click || 0) + (totals.review_click || 0), color: 'text-purple-600' },
+            { label: 'Toplanan Lead', value: analytics?.totalLeads || 0, color: 'text-rose-600' },
+          ].map((stat) => (
+            <div key={stat.label} className="p-4 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm">
+              <div className="text-xs font-semibold text-text-muted dark:text-text-muted-dark">{stat.label}</div>
+              <div className={`text-2xl font-extrabold mt-1 ${stat.color}`}>{stat.value}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* 14-day chart */}
+          <div className="lg:col-span-7 rounded-3xl p-6 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08]">
+            <h3 className="font-extrabold text-sm text-text-primary dark:text-text-primary-dark mb-4">
+              Son 14 Günlük Etkileşim
+            </h3>
+            {(!analytics?.daily || analytics.daily.length === 0) ? (
+              <div className="h-40 flex items-center justify-center text-xs text-text-muted">
+                Henüz ziyaret verisi birikmedi. Kartvizitleriniz açıldıkça grafik dolacaktır.
+              </div>
+            ) : (
+              <div className="h-44 flex items-end gap-2 pt-4">
+                {analytics.daily.map((d) => {
+                  const total = (d.views || 0) + (d.actions || 0);
+                  const pct = Math.max(8, Math.round((total / maxViews) * 100));
+                  return (
+                    <div key={d.day} className="flex-1 flex flex-col items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-text-muted">{total}</span>
+                      <div className="w-full bg-surface dark:bg-surface-dark rounded-t-lg h-28 flex items-end overflow-hidden">
+                        <div
+                          className="w-full rounded-t-lg bg-action transition-all"
+                          style={{ height: `${pct}%` }}
+                          title={`${d.day}: ${d.views} görüntülenme, ${d.actions} aksiyon`}
+                        />
+                      </div>
+                      <span className="text-[9px] text-text-muted truncate w-full text-center">
+                        {d.day.slice(5)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Top cards table */}
+          <div className="lg:col-span-5 rounded-3xl p-6 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08]">
+            <h3 className="font-extrabold text-sm text-text-primary dark:text-text-primary-dark mb-4">
+              En Aktif Kartvizitler
+            </h3>
+            {(!analytics?.topCards || analytics.topCards.length === 0) ? (
+              <div className="text-xs text-text-muted py-8 text-center">Kayıtlı kart etkileşimi henüz yok.</div>
+            ) : (
+              <div className="space-y-2.5">
+                {analytics.topCards.slice(0, 6).map((c) => (
+                  <div key={c.card_slug} className="flex items-center justify-between p-3 rounded-2xl bg-surface/70 dark:bg-surface-dark/50 text-xs">
+                    <span className="font-bold text-text-primary dark:text-text-primary-dark truncate">/{c.card_slug}</span>
+                    <div className="flex items-center gap-3 font-semibold text-text-muted shrink-0">
+                      <span>{c.views} görüntülenme</span>
+                      <span className="text-emerald-600">{c.vcards} .vcf</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  /* -------------------- TAB: BRANCH PROFILES -------------------- */
+  if (activeSection === 'branches' && isOwner) {
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <form onSubmit={handleSaveBranch} className="lg:col-span-5 rounded-3xl p-6 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] space-y-4">
+          <h3 className="font-extrabold text-base text-text-primary dark:text-text-primary-dark">
+            {branchForm.id ? 'Şubeyi Düzenle' : 'Yeni Şube / Departman Profili'}
+          </h3>
+          <p className="text-xs text-text-muted dark:text-text-muted-dark">
+            Şubeye tanımladığınız adres, harita ve mağaza linkleri bu şubeye bağlanan tüm çalışan kartlarına otomatik eklenir.
+          </p>
+
+          <input
+            type="text"
+            required
+            value={branchForm.name}
+            onChange={(e) => setBranchForm((p) => ({ ...p, name: e.target.value }))}
+            placeholder="Şube / Departman Adı (Örn. Ankara Çankaya Şubesi)"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm"
+          />
+          <textarea
+            rows={2}
+            value={branchForm.address}
+            onChange={(e) => setBranchForm((p) => ({ ...p, address: e.target.value }))}
+            placeholder="Açık Şube Adresi"
+            className="w-full px-3.5 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm"
+          />
+          <input
+            type="url"
+            value={branchForm.googleMapsUrl}
+            onChange={(e) => setBranchForm((p) => ({ ...p, googleMapsUrl: e.target.value }))}
+            placeholder="Google Maps Linki (https://maps.google.com/...)"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm"
+          />
+          <input
+            type="text"
+            value={branchForm.phone}
+            onChange={(e) => setBranchForm((p) => ({ ...p, phone: e.target.value }))}
+            placeholder="Şube Sabit / WhatsApp Telefonu"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm"
+          />
+
+          <div className="space-y-2 pt-1">
+            <div className="text-xs font-bold text-text-secondary dark:text-text-secondary-dark">
+              Şube Mağaza / Pazaryeri Linkleri (Opsiyonel)
+            </div>
+            {LOCAL_PLATFORMS.slice(0, 3).map((pf) => (
+              <input
+                key={pf.key}
+                type="url"
+                value={branchForm.localPlatforms?.[pf.key] || ''}
+                onChange={(e) =>
+                  setBranchForm((p) => ({
+                    ...p,
+                    localPlatforms: { ...p.localPlatforms, [pf.key]: e.target.value },
+                  }))
+                }
+                placeholder={`${pf.name} mağaza linki`}
+                className="w-full px-3 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-xs"
+              />
+            ))}
+          </div>
+
+          <div className="flex gap-2">
+            {branchForm.id && (
+              <button
+                type="button"
+                onClick={() => setBranchForm({ id: null, name: '', address: '', googleMapsUrl: '', phone: '', localPlatforms: {} })}
+                className="px-4 py-2.5 rounded-full bg-surface dark:bg-surface-dark text-xs font-bold"
+              >
+                İptal
+              </button>
+            )}
+            <button
+              type="submit"
+              disabled={savingBranch}
+              className="flex-1 py-2.5 rounded-full bg-action text-white font-bold text-sm hover:opacity-90"
+            >
+              {savingBranch ? 'Kaydediliyor...' : branchForm.id ? 'Şubeyi Güncelle' : 'Şube Ekle'}
+            </button>
+          </div>
+        </form>
+
+        <div className="lg:col-span-7 space-y-3">
+          {branchesLoading ? (
+            <div className="p-8 text-center text-sm text-text-muted">Yükleniyor...</div>
+          ) : branches.length === 0 ? (
+            <div className="p-10 rounded-3xl bg-card dark:bg-card-dark border border-border dark:border-border-dark text-center space-y-2">
+              <MapPin className="w-8 h-8 mx-auto text-text-muted opacity-60" />
+              <div className="font-bold text-sm">Henüz şube profili oluşturulmadı</div>
+              <p className="text-xs text-text-muted">Soldaki formdan ilk şube veya departman profilinizi oluşturabilirsiniz.</p>
+            </div>
+          ) : (
+            branches.map((b) => (
+              <div key={b.id} className="p-5 rounded-3xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-extrabold text-base text-text-primary dark:text-text-primary-dark">{b.name}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-surface-dark text-[10px] font-mono text-text-muted">
+                      #{b.id}
+                    </span>
+                  </div>
+                  {b.address && <div className="text-xs text-text-muted dark:text-text-muted-dark">{b.address}</div>}
+                  {b.phone && <div className="text-xs font-semibold text-action">{b.phone}</div>}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setBranchForm(b)}
+                    className="px-3.5 py-2 rounded-full bg-surface dark:bg-surface-dark text-xs font-bold flex items-center gap-1"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" /> Düzenle
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteBranch(b.id)}
+                    className="p-2 rounded-full text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/20"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  /* -------------------- TAB: BULK CSV IMPORT & NFC/QR PACK -------------------- */
+  if (activeSection === 'bulk' && isOwner) {
+    const parsedPreview = parseCsvRows(csvText);
+    return (
+      <div className="space-y-8">
+        {/* Bulk CSV Import */}
+        <div className="rounded-3xl p-6 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
+                <FileSpreadsheet className="w-5 h-5 text-action" />
+                Excel / CSV ile Toplu Çalışan Kartı Oluşturma
+              </h3>
+              <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
+                Onlarca çalışanı tek seferde yükleyin; kurum şablonunuz, renkleriniz ve QR kısa kodları otomatik üretilir.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={downloadSampleCsv}
+              className="px-4 py-2 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-bold flex items-center gap-1.5 self-start"
+            >
+              <Download className="w-3.5 h-3.5" /> Örnek CSV İndir
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <label className="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border-2 border-dashed border-border dark:border-border-dark hover:border-action cursor-pointer text-xs font-bold">
+              <Upload className="w-4 h-4 text-action" />
+              <span>CSV Dosyası Seç (.csv)</span>
+              <input type="file" accept=".csv,text/csv" onChange={handleCsvFileUpload} className="hidden" />
+            </label>
+
+            <select
+              value={bulkBranchId}
+              onChange={(e) => setBulkBranchId(e.target.value)}
+              className="px-4 py-3 rounded-2xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-xs font-bold"
+            >
+              <option value="">Varsayılan Şube Ataması Yok (Opsiyonel)</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>Tümünü "{b.name}" Şubesine Bağla</option>
+              ))}
+            </select>
+          </div>
+
+          <textarea
+            rows={5}
+            value={csvText}
+            onChange={(e) => setCsvText(e.target.value)}
+            placeholder={'Ad;Soyad;Unvan;Eposta;Telefon;Konum\nAhmet;Yılmaz;Bölge Satış Müdürü;ahmet@firma.com;+905321112233;İstanbul'}
+            className="w-full p-3.5 rounded-2xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark font-mono text-xs"
+          />
+
+          <label className="flex items-center gap-2.5 p-3 rounded-2xl bg-surface/60 dark:bg-surface-dark/50 border border-border-subtle dark:border-border-dark cursor-pointer text-xs font-bold text-text-primary dark:text-text-primary-dark">
+            <input
+              type="checkbox"
+              checked={sendInvites}
+              onChange={(e) => setSendInvites(e.target.checked)}
+              className="w-4 h-4 accent-[#F43F7A]"
+            />
+            <span>E-posta adresi olan çalışanlar için otomatik hesap daveti & şifre belirleme linki oluştur</span>
+          </label>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs font-semibold text-text-muted">
+              Algılanan çalışan satırı: <b className="text-text-primary dark:text-text-primary-dark">{parsedPreview.length}</b>
+            </span>
+            <button
+              type="button"
+              disabled={bulkImporting || parsedPreview.length === 0}
+              onClick={handleBulkImportSubmit}
+              className="px-6 py-2.5 rounded-full bg-action text-white font-bold text-sm hover:opacity-90 disabled:opacity-50"
+            >
+              {bulkImporting ? 'Oluşturuluyor...' : `${parsedPreview.length} Kartviziti Toplu Oluştur`}
+            </button>
+          </div>
+
+          {bulkResult && (
+            <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 text-xs space-y-2">
+              <div className="font-bold">
+                {bulkResult.createdCount} yeni kartvizit oluşturuldu ({bulkResult.skippedCount} satır atlandı).
+              </div>
+              {bulkResult.invitationsCreated?.length > 0 && (
+                <div className="pt-2 border-t border-emerald-200 dark:border-emerald-800 space-y-1">
+                  <div className="font-bold">Oluşturulan Davet Linkleri ({bulkResult.invitationsCreated.length}):</div>
+                  {bulkResult.invitationsCreated.map((inv) => (
+                    <div key={inv.email} className="font-mono text-[11px] break-all">
+                      {inv.email}: {inv.invitationUrl}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Bulk NFC / QR Print Pack */}
+        <div className="rounded-3xl p-6 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
+                <QrCode className="w-5 h-5 text-action" />
+                Toplu QR & NFC Baskı Paketi
+              </h3>
+              <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
+                Aktif tüm çalışanlarınız için yüksek çözünürlüklü baskı QR sheet’i veya NFC kart yazım CSV listesi alın.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={downloadNfcCsv}
+                disabled={!qrPack?.items?.length}
+                className="px-4 py-2 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-bold flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" /> NFC CSV İndir
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-4 py-2 rounded-full bg-action text-white text-xs font-bold flex items-center gap-1.5"
+              >
+                <Printer className="w-3.5 h-3.5" /> Baskı Al / PDF
+              </button>
+            </div>
+          </div>
+
+          {qrLoading ? (
+            <div className="p-8 text-center text-sm text-text-muted">QR paketi hazırlanıyor...</div>
+          ) : !qrPack?.items?.length ? (
+            <div className="p-8 text-center text-xs text-text-muted">Aktif çalışan kartviziti bulunamadı.</div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 print:grid-cols-3">
+              {qrPack.items.map((item) => (
+                <div
+                  key={item.slug}
+                  className="p-4 rounded-2xl bg-surface/60 dark:bg-surface-dark/50 border border-border-subtle dark:border-border-dark flex items-center gap-3.5"
+                >
+                  <img src={item.qrDataUrl} alt={item.name} className="w-20 h-20 rounded-xl bg-white p-1 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="font-extrabold text-sm text-text-primary dark:text-text-primary-dark truncate">{item.name}</div>
+                    <div className="text-xs text-text-muted truncate">{item.title || '—'}</div>
+                    <div className="font-mono text-[10px] text-action truncate mt-1">{item.shortUrl}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+}
+
+/* ==========================================================================
+   5. PUBLIC CORPORATE TEAM DIRECTORY (/{orgSlug}/ekip)
+   ========================================================================== */
+export function TeamDirectoryView({ orgSlug, onNavigate }) {
+  const [directory, setDirectory] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [search, setSearch] = useState('');
+  const [branchFilter, setBranchFilter] = useState('all');
+  const [showLeadModal, setShowLeadModal] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setErrorMsg('');
+    fetch(`/api/org/${encodeURIComponent(orgSlug)}/directory`)
+      .then(async (res) => {
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || 'Kurum sayfasına erişilemiyor.');
+        if (!cancelled) {
+          setDirectory(json);
+          document.title = `${json.orgName} — Kurumsal Vitrin & Ekip`;
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setErrorMsg(err.message || 'Kurum sayfası kapalı veya bulunamadı.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [orgSlug]);
+
+  useEffect(() => {
+    if (!showQrModal || typeof window === 'undefined') return;
+    let cancelled = false;
+    import('qrcode').then((QRCode) => {
+      QRCode.toDataURL(window.location.href, { width: 260, margin: 2 }).then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      }).catch(() => {});
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [showQrModal]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-main dark:bg-main-dark flex items-center justify-center p-6 text-sm text-text-muted">
+        Kurum sayfası yükleniyor...
+      </div>
+    );
+  }
+
+  if (errorMsg || !directory) {
+    return (
+      <div className="min-h-screen bg-main dark:bg-main-dark flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-3xl bg-card dark:bg-card-dark border border-border dark:border-border-dark p-8 text-center space-y-4">
+          <Building2 className="w-10 h-10 mx-auto text-action" />
+          <h1 className="text-xl font-extrabold text-text-primary dark:text-text-primary-dark">Kurumsal Sayfa</h1>
+          <p className="text-sm text-text-muted dark:text-text-muted-dark">{errorMsg}</p>
+          <button
+            type="button"
+            onClick={() => onNavigate('/')}
+            className="px-5 py-2.5 rounded-full bg-action text-white text-xs font-bold"
+          >
+            Anasayfaya Dön
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const mini = directory.miniSite || {};
+  const primaryGrad = directory.primaryGradient || 'linear-gradient(135deg, #F43F7A, #7C3AED)';
+  const primaryAccent = directory.primaryAccent || '#F43F7A';
+  const cleanWa = String(mini.whatsapp || '').replace(/\D/g, '');
+  const waHref = cleanWa ? `https://wa.me/${cleanWa}?text=${encodeURIComponent(`Merhaba ${directory.orgName}, kurumsal sayfanız üzerinden yazıyorum.`)}` : '';
+
+  const q = search.trim().toLowerCase();
+  const filteredMembers = (directory.members || []).filter((m) => {
+    if (branchFilter !== 'all' && String(m.branchId || '') !== String(branchFilter)) return false;
+    if (!q) return true;
+    return `${m.name} ${m.title} ${m.location}`.toLowerCase().includes(q);
+  });
+
+  const socialTiles = Object.entries(mini.socials || {})
+    .filter(([, url]) => Boolean(url))
+    .map(([key, url]) => {
+      const labels = { instagram: 'Instagram', linkedin: 'LinkedIn', youtube: 'YouTube', facebook: 'Facebook', x: 'X' };
+      const grads = {
+        instagram: 'from-pink-500 via-rose-500 to-amber-500',
+        linkedin: 'from-sky-500 to-blue-700',
+        youtube: 'from-red-500 to-rose-700',
+        facebook: 'from-blue-500 to-indigo-700',
+        x: 'from-zinc-800 to-black',
+      };
+      return { key, label: labels[key] || key, grad: grads[key] || 'from-violet-600 to-indigo-600', url };
+    });
+
+  return (
+    <div className="min-h-screen bg-main dark:bg-main-dark bg-main-texture pb-14">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+        {/* Top Corporate Hero Card */}
+        <section className="rounded-3xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-xl overflow-hidden">
+          <div className="relative h-40 sm:h-52 w-full overflow-hidden">
+            {directory.defaultCoverUrl ? (
+              <img src={directory.defaultCoverUrl} alt={directory.orgName} className="w-full h-full object-cover" />
+            ) : (
+              <div className="w-full h-full" style={{ background: primaryGrad }} />
+            )}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/20" />
+            <div className="absolute top-4 inset-x-4 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('/')}
+                className="px-3 py-1.5 rounded-full bg-black/35 backdrop-blur-md text-white text-[11px] font-bold ring-1 ring-white/20 hover:bg-black/50 transition-colors"
+              >
+                Kardly.site
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowQrModal(true)}
+                className="px-3 py-1.5 rounded-full bg-black/35 backdrop-blur-md text-white text-[11px] font-bold ring-1 ring-white/20 inline-flex items-center gap-1.5 hover:bg-black/50 transition-colors"
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span>Kurum QR</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="px-5 sm:px-8 pt-4 pb-7 relative z-10 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="flex items-end gap-4">
+                <div className="-mt-14 w-24 h-24 rounded-3xl bg-card dark:bg-card-dark p-2 shadow-xl ring-4 ring-card dark:ring-card-dark shrink-0 flex items-center justify-center overflow-hidden">
+                  {directory.companyLogoUrl ? (
+                    <img src={directory.companyLogoUrl} alt={directory.orgName} className="w-full h-full object-contain" />
+                  ) : (
+                    <div
+                      className="w-full h-full rounded-2xl flex items-center justify-center text-white font-black text-3xl"
+                      style={{ background: primaryGrad }}
+                    >
+                      {(directory.orgName || 'K').charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                </div>
+                <div className="pt-1 pb-1 min-w-0">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 text-[10px] font-extrabold mb-1">
+                    <ShieldCheck className="w-3 h-3" /> Kurumsal Vitrin
+                  </div>
+                  <h1 className="text-2xl sm:text-3xl font-black text-text-primary dark:text-text-primary-dark tracking-tight">
+                    {directory.orgName}
+                  </h1>
+                  {mini.tagline && (
+                    <p className="text-xs sm:text-sm font-semibold text-text-secondary dark:text-text-secondary-dark mt-0.5">
+                      {mini.tagline}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowLeadModal(true)}
+                className="px-5 py-3 rounded-2xl text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-lg hover:opacity-95 active:scale-[0.98] transition-all shrink-0"
+                style={{ background: primaryGrad }}
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Teklif / İletişim Formu</span>
+              </button>
+            </div>
+
+            {mini.about && (
+              <p className="text-xs sm:text-sm text-text-secondary dark:text-text-secondary-dark leading-relaxed bg-surface/70 dark:bg-surface-dark/60 p-4 rounded-2xl border border-border dark:border-border-dark">
+                {mini.about}
+              </p>
+            )}
+
+            {/* Highlights & Stats Row */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-3.5 py-1.5 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-extrabold text-text-primary dark:text-text-primary-dark">
+                {directory.members.length} Ekip Temsilcisi
+              </span>
+              {directory.branches?.length > 0 && (
+                <span className="px-3.5 py-1.5 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-extrabold text-text-primary dark:text-text-primary-dark">
+                  {directory.branches.length} Şube
+                </span>
+              )}
+              {(mini.highlights || []).map((hl, i) => (
+                <span
+                  key={i}
+                  className="px-3.5 py-1.5 rounded-full bg-action/10 text-action text-xs font-extrabold"
+                >
+                  {hl.value} {hl.label}
+                </span>
+              ))}
+            </div>
+
+            {/* Mobile-First Colorful Square Quick Actions */}
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowLeadModal(true)}
+                className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 transition-all"
+              >
+                <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
+                  <Sparkles className="w-4 h-4" />
+                </span>
+                <span className="leading-tight text-center">Teklif Al</span>
+              </button>
+
+              {waHref && (
+                <a
+                  href={waHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 transition-all"
+                >
+                  <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
+                    <MessageCircle className="w-4 h-4" />
+                  </span>
+                  <span className="leading-tight text-center">WhatsApp</span>
+                </a>
+              )}
+
+              {mini.phone && (
+                <a
+                  href={`tel:${mini.phone}`}
+                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 transition-all"
+                >
+                  <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
+                    <Phone className="w-4 h-4" />
+                  </span>
+                  <span className="leading-tight text-center">Merkez Ara</span>
+                </a>
+              )}
+
+              {mini.email && (
+                <a
+                  href={`mailto:${mini.email}`}
+                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-rose-500 to-pink-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 transition-all"
+                >
+                  <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
+                    <Mail className="w-4 h-4" />
+                  </span>
+                  <span className="leading-tight text-center">E-Posta</span>
+                </a>
+              )}
+
+              {(mini.catalogUrl || mini.website) && (
+                <a
+                  href={mini.catalogUrl || mini.website}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 transition-all"
+                >
+                  <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
+                    {mini.catalogUrl ? <FileText className="w-4 h-4" /> : <Globe className="w-4 h-4" />}
+                  </span>
+                  <span className="leading-tight text-center">{mini.catalogUrl ? 'Katalog' : 'Web Sitesi'}</span>
+                </a>
+              )}
+
+              {mini.bookingUrl ? (
+                <a
+                  href={mini.bookingUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-cyan-500 to-sky-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 transition-all"
+                >
+                  <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
+                    <Calendar className="w-4 h-4" />
+                  </span>
+                  <span className="leading-tight text-center">Randevu</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowQrModal(true)}
+                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-slate-700 to-slate-900 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 transition-all"
+                >
+                  <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
+                    <Share2 className="w-4 h-4" />
+                  </span>
+                  <span className="leading-tight text-center">QR Paylaş</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Services & Showcase Section */}
+        {Array.isArray(mini.services) && mini.services.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark px-1">
+              Hizmetler &amp; Çözümlerimiz
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {mini.services.map((svc, idx) => (
+                <div
+                  key={svc.id || idx}
+                  className="rounded-3xl p-5 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    {svc.badge && (
+                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-action/10 text-action text-[10px] font-extrabold mb-2">
+                        {svc.badge}
+                      </span>
+                    )}
+                    <h3 className="text-base font-extrabold text-text-primary dark:text-text-primary-dark">
+                      {svc.title}
+                    </h3>
+                    {svc.description && (
+                      <p className="text-xs text-text-muted dark:text-text-muted-dark mt-1.5 leading-relaxed">
+                        {svc.description}
+                      </p>
+                    )}
+                  </div>
+                  <div className="pt-2 flex items-center justify-between gap-2">
+                    {svc.url ? (
+                      <a
+                        href={svc.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs font-extrabold text-action inline-flex items-center gap-1 hover:underline"
+                      >
+                        <span>Detayları İncele</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setShowLeadModal(true)}
+                        className="text-xs font-extrabold text-action inline-flex items-center gap-1 hover:underline"
+                      >
+                        <span>Bilgi / Teklif Al</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Team Members Directory Section */}
+        <section className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
+            <div>
+              <h2 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark">
+                Ekibimiz ({filteredMembers.length})
+              </h2>
+              <p className="text-xs text-text-muted">Doğrudan iletişim kurmak istediğiniz ekip temsilcisini seçin.</p>
+            </div>
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="İsim, unvan veya şehir ara..."
+              className="px-4 py-2.5 rounded-full bg-card dark:bg-card-dark border border-border dark:border-border-dark text-sm sm:w-64"
+            />
+          </div>
+
+          {directory.branches?.length > 0 && (
+            <div className="flex flex-wrap gap-2 px-1">
+              <button
+                type="button"
+                onClick={() => setBranchFilter('all')}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                  branchFilter === 'all' ? 'bg-action text-white' : 'bg-card dark:bg-card-dark text-text-secondary dark:text-text-secondary-dark'
+                }`}
+              >
+                Tüm Şubeler ({directory.members.length})
+              </button>
+              {directory.branches.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setBranchFilter(b.id)}
+                  className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                    String(branchFilter) === String(b.id)
+                      ? 'bg-action text-white'
+                      : 'bg-card dark:bg-card-dark text-text-secondary dark:text-text-secondary-dark'
+                  }`}
+                >
+                  {b.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filteredMembers.map((m) => {
+              const href = m.shortCode ? `/${m.shortCode}` : `/${directory.orgSlug}/${m.slug}`;
+              const mWa = String(m.phone || '').replace(/\D/g, '');
+              return (
+                <div
+                  key={m.slug}
+                  className="group rounded-3xl p-5 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm hover:shadow-lg transition-all flex flex-col justify-between gap-3"
+                >
+                  <a href={href} className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-14 h-14 rounded-2xl bg-surface dark:bg-surface-dark overflow-hidden shrink-0">
+                      {m.avatar ? (
+                        <img src={m.avatar} alt={m.name} className="w-full h-full object-cover" />
+                      ) : (
+                        <User className="w-full h-full p-3.5 text-text-muted" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-extrabold text-sm text-text-primary dark:text-text-primary-dark truncate group-hover:text-action transition-colors">
+                        {m.name}
+                      </div>
+                      {m.title && <div className="text-xs font-semibold text-action truncate">{m.title}</div>}
+                      {m.location && <div className="text-[11px] text-text-muted truncate mt-0.5">{m.location}</div>}
+                    </div>
+                  </a>
+
+                  <div className="flex items-center gap-2 pt-2 border-t border-border/60 dark:border-border-dark">
+                    <a
+                      href={href}
+                      className="flex-1 py-2 px-3 rounded-xl bg-action/10 text-action text-xs font-extrabold inline-flex items-center justify-center gap-1 hover:bg-action hover:text-white transition-colors"
+                    >
+                      <span>Kartviziti Aç</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </a>
+                    {m.phone && (
+                      <a
+                        href={`tel:${m.phone}`}
+                        title="Ara"
+                        className="p-2 rounded-xl bg-blue-500 text-white hover:opacity-90"
+                      >
+                        <Phone className="w-4 h-4" />
+                      </a>
+                    )}
+                    {mWa && (
+                      <a
+                        href={`https://wa.me/${mWa}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        title="WhatsApp"
+                        className="p-2 rounded-xl bg-emerald-500 text-white hover:opacity-90"
+                      >
+                        <MessageCircle className="w-4 h-4" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Branches & Map Section */}
+        {directory.branches?.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark px-1">
+              Şubelerimiz &amp; İletişim
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {directory.branches.map((b) => {
+                const mapHref =
+                  b.google_maps_url ||
+                  (b.lat && b.lng
+                    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${b.lat},${b.lng}`)}`
+                    : b.address
+                      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.address)}`
+                      : '');
+                return (
+                  <div
+                    key={b.id}
+                    className="rounded-3xl p-5 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2 font-extrabold text-sm text-text-primary dark:text-text-primary-dark">
+                        <MapPin className="w-4 h-4 text-action shrink-0" />
+                        <span>{b.name}</span>
+                      </div>
+                      {mapHref && (
+                        <a
+                          href={mapHref}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-3 py-1 rounded-full bg-surface dark:bg-surface-dark text-[11px] font-bold text-action border border-border dark:border-border-dark inline-flex items-center gap-1 shrink-0"
+                        >
+                          <span>Yol Tarifi</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+                    {b.address && <p className="text-xs text-text-muted dark:text-text-muted-dark">{b.address}</p>}
+                    {b.phone && (
+                      <a href={`tel:${b.phone}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-text-secondary hover:text-action">
+                        <Phone className="w-3.5 h-3.5" /> {b.phone}
+                      </a>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Social Dock & Mandatory Links */}
+        {(socialTiles.length > 0 || (directory.mandatoryLinks || []).length > 0) && (
+          <section className="rounded-3xl p-6 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm space-y-4 text-center">
+            {(directory.mandatoryLinks || []).length > 0 && (
+              <div className="flex flex-wrap justify-center gap-2">
+                {directory.mandatoryLinks.map((lnk, idx) => (
+                  <a
+                    key={lnk.id || idx}
+                    href={lnk.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-4 py-2 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-bold inline-flex items-center gap-1.5 hover:border-action"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-action" />
+                    <span>{lnk.title || lnk.url}</span>
+                  </a>
+                ))}
+              </div>
+            )}
+
+            {socialTiles.length > 0 && (
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                {socialTiles.map((s) => (
+                  <a
+                    key={s.key}
+                    href={s.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex flex-col items-center gap-1 group"
+                  >
+                    <span className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${s.grad} text-white flex items-center justify-center shadow-md group-hover:-translate-y-0.5 transition-all`}>
+                      <Globe className="w-5 h-5" />
+                    </span>
+                    <span className="text-[10px] font-bold text-text-muted">{s.label}</span>
+                  </a>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        <footer className="text-center pt-2">
+          <a
+            href="/"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs font-bold text-text-muted hover:text-action"
+          >
+            <img src="/graphics/Kardly_Logo.svg" alt="Kardly.site" className="h-4 w-auto dark:hidden" />
+            <img src="/graphics/Kardly_Logo_DarkBg.svg" alt="Kardly.site" className="h-4 w-auto hidden dark:block" />
+            <span>Kurumsal Altyapı</span>
+          </a>
+        </footer>
+      </div>
+
+      {/* Corporate Lead Modal (KVKK protected) */}
+      <LeadCaptureModal
+        isOpen={showLeadModal}
+        onClose={() => setShowLeadModal(false)}
+        cardOwnerName={`${directory.orgName} Kurumsal`}
+        companyName={directory.orgName}
+        orgSlug={directory.orgSlug}
+        corporateLead={true}
+        accentColor={primaryAccent}
+        whatsappLink={waHref}
+        kvkkEnabled={directory.kvkkEnabled !== false}
+        kvkkText={directory.kvkkText || ''}
+      />
+
+      {/* Corporate QR Modal */}
+      {showQrModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowQrModal(false)}>
+          <div className="w-full max-w-sm rounded-3xl bg-card dark:bg-card-dark border border-border dark:border-border-dark p-6 text-center space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold">{directory.orgName} QR</h3>
+              <button type="button" onClick={() => setShowQrModal(false)} className="p-1.5 rounded-full hover:bg-surface">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {qrDataUrl && <img src={qrDataUrl} alt="Kurumsal QR" className="mx-auto w-56 h-56 rounded-2xl border border-border p-2 bg-white" />}
+            <p className="text-xs text-text-muted">Fuar standı, resepsiyon veya broşürler için bu QR kodu kullanabilirsiniz.</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

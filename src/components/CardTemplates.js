@@ -1,0 +1,734 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Save, Mail, Phone, MessageCircle, Share2, Download, Sun, Moon,
+  User, Briefcase, MapPin, ArrowUpRight, Eye, Check, QrCode,
+  Sparkles, ShieldCheck, Camera
+} from 'lucide-react';
+import { TurkeyBusinessCardBlocks } from './TurkeyBusinessModules';
+
+export const CARD_STYLES = [
+  {
+    id: 'wave',
+    name: 'Boğaziçi Wave',
+    badge: 'Popüler',
+    desc: 'Dalgalı kapak, çevrimiçi rozeti, 3’lü aksiyon barı ve gömülü canlı QR kutusu.',
+    previewBg: 'linear-gradient(135deg, #4F46E5, #7C3AED)',
+  },
+  {
+    id: 'vip',
+    name: 'Obsidian VIP',
+    badge: 'Lüks',
+    desc: 'Koyu metal kartvizit estetiği, zarif parıltılı kenarlıklar ve prestijli duruş.',
+    previewBg: 'linear-gradient(135deg, #0B0F1E, #1F2937)',
+  },
+  {
+    id: 'bento',
+    name: 'Bento Pro',
+    badge: 'Yeni',
+    desc: 'Modern kutucuklu (bento) aksiyon ızgarası ve düzenli modüler görünüm.',
+    previewBg: 'linear-gradient(135deg, #F43F7A, #FB923C)',
+  },
+  {
+    id: 'creator',
+    name: 'Neon Creator',
+    badge: 'Dinamik',
+    desc: 'Canlı gradyan aura, renkli ikon blokları ve enerjik dijital üretici stili.',
+    previewBg: 'linear-gradient(135deg, #EC4899, #8B5CF6, #06B6D4)',
+  },
+  {
+    id: 'editorial',
+    name: 'Editorial Dergi',
+    badge: 'Minimal',
+    desc: 'Sol hizalı kare portre, güçlü tipografi ve yüksek kontrastlı dergi düzeni.',
+    previewBg: 'linear-gradient(135deg, #111633, #334155)',
+  },
+  {
+    id: 'modern',
+    name: 'Klasik Modern',
+    badge: 'Sade',
+    desc: 'Ortalanmış ferah kurumsal kartvizit ve yumuşak gölgeli butonlar.',
+    previewBg: 'linear-gradient(135deg, #0D9488, #0284C7)',
+  },
+];
+
+export function CardStyleSelector({ selectedStyle = 'wave', onSelect }) {
+  return (
+    <div className="space-y-3">
+      <div>
+        <h3 className="text-sm font-bold text-text-primary dark:text-text-primary-dark">Kartvizit Şablonu</h3>
+        <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
+          6 farklı profesyonel yerleşim arasından dilediğinizi seçin — sağdaki önizleme anında güncellenir.
+        </p>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {CARD_STYLES.map((style) => {
+          const active = (selectedStyle || 'wave') === style.id;
+          return (
+            <button
+              key={style.id}
+              type="button"
+              onClick={() => onSelect(style.id)}
+              className={`text-left p-3.5 rounded-2xl border-2 transition-all ${
+                active
+                  ? 'border-action bg-link-bg/60 dark:bg-link-bg-dark shadow-md'
+                  : 'border-border dark:border-border-dark bg-surface/60 dark:bg-surface-dark/40 hover:border-action/50'
+              }`}
+            >
+              <div
+                className="h-14 rounded-xl mb-2.5 p-2.5 flex items-start justify-between relative overflow-hidden"
+                style={{ background: style.previewBg }}
+              >
+                <span className="px-2 py-0.5 rounded-full bg-black/30 backdrop-blur text-white text-[10px] font-bold">
+                  {style.badge}
+                </span>
+                {active && (
+                  <span className="w-5 h-5 rounded-full bg-white text-action flex items-center justify-center shadow">
+                    <Check className="w-3.5 h-3.5" />
+                  </span>
+                )}
+                {style.id === 'wave' && (
+                  <svg className="absolute bottom-0 inset-x-0 w-full h-4 text-white/90" viewBox="0 0 200 24" preserveAspectRatio="none">
+                    <path d="M0,24 Q100,-8 200,24 Z" fill="currentColor" />
+                  </svg>
+                )}
+              </div>
+              <div className="font-extrabold text-sm text-text-primary dark:text-text-primary-dark">{style.name}</div>
+              <p className="text-[11px] text-text-muted dark:text-text-muted-dark mt-0.5 leading-snug">{style.desc}</p>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ==========================================================================
+   RICH CARD TEMPLATES (wave | vip | bento | creator | editorial)
+   ========================================================================== */
+export function RichCardLayout({
+  styleId,
+  data,
+  settings,
+  cardAccent,
+  cardGradient,
+  darkMode,
+  toggleDarkMode,
+  setShowQR,
+  shouldShowInstallButton,
+  onInstallClick,
+  isOnline,
+  offlineQrPayload,
+  generateVCard,
+  contactRevealed,
+  setContactRevealed,
+  showSendDetailsBlock,
+  showSendOptions,
+  setShowSendOptions,
+  showWhatsappOption,
+  showEmailSendOption,
+  showDropCallOption,
+  whatsappLink,
+  emailLink,
+  dropCallLink,
+  sanitizeText,
+  sanitizeHTML,
+  LinkGlyph,
+  socialItems,
+  onOpenLeadForm,
+  onOpenScanner,
+  onTrackEvent,
+}) {
+  const { personal = {}, contact = {}, images = {}, links = [], privacy = {} } = data || {};
+  const [inlineQrUrl, setInlineQrUrl] = useState('');
+
+  const orgLogoUrl = settings?.company_logo_url || data?._orgBrand?.companyLogoUrl || '';
+  const cardOrgSlug = data?._orgSlug || data?._orgBrand?.orgSlug || '';
+  const orgMiniSiteHref = (cardOrgSlug && data?._orgBrand?.miniSiteEnabled !== false) ? `/${cardOrgSlug}/kurum` : '';
+  const effectiveBanner = images.banner || settings?.default_cover_url || data?._orgBrand?.defaultCoverUrl || '';
+  const mandatoryLinks = Array.isArray(settings?.mandatory_links) && settings.mandatory_links.length > 0
+    ? settings.mandatory_links
+    : (Array.isArray(data?._orgBrand?.mandatoryLinks) ? data._orgBrand.mandatoryLinks : []);
+
+  const mergedCardData = React.useMemo(() => {
+    const branch = data?._branch;
+    if (!branch) return data;
+    const hasNav = data?.navigation?.enabled;
+    const mergedPlatforms = { ...(branch.localPlatforms || {}), ...(data?.localPlatforms || {}) };
+    return {
+      ...data,
+      navigation: hasNav ? data.navigation : {
+        enabled: Boolean(branch.address || branch.googleMapsUrl || (branch.lat && branch.lng)),
+        label: branch.name || 'Şube Konumu',
+        address: branch.address || '',
+        googleMapsUrl: branch.googleMapsUrl || '',
+        lat: branch.lat || '',
+        lng: branch.lng || '',
+      },
+      localPlatforms: mergedPlatforms,
+    };
+  }, [data]);
+
+  const allLinks = React.useMemo(() => {
+    const existingUrls = new Set((links || []).map((l) => l.url));
+    const extras = mandatoryLinks
+      .filter((m) => m.url && !existingUrls.has(m.url))
+      .map((m, i) => ({ ...m, id: m.id || `org-${i}`, _isCorporate: true }));
+    return [...(links || []), ...extras];
+  }, [links, mandatoryLinks]);
+
+  const fullName = sanitizeText(`${personal.firstName || ''} ${personal.lastName || ''}`).trim() || 'İsimsiz';
+  const role = sanitizeText(personal.title || '');
+  const company = sanitizeText(settings?.default_organisation || personal.company || '');
+  const location = sanitizeText(personal.location || '');
+  const requireInteraction = privacy.requireInteraction ?? true;
+  const isRevealed = !requireInteraction || contactRevealed;
+
+  const cardUrl = typeof window !== 'undefined'
+    ? (data._shortCode ? `${window.location.origin}/${data._shortCode}?src=qr` : `${window.location.href}${window.location.href.includes('?') ? '&' : '?'}src=qr`)
+    : 'https://kardly.site?src=qr';
+
+  useEffect(() => {
+    if (styleId !== 'wave' && styleId !== 'bento') return;
+    let cancelled = false;
+    import('qrcode').then((QRCode) => {
+      QRCode.toDataURL(cardUrl, { width: 160, margin: 1 }).then((url) => {
+        if (!cancelled) setInlineQrUrl(url);
+      }).catch(() => {});
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [styleId, cardUrl]);
+
+  const isVip = styleId === 'vip';
+  const isWave = styleId === 'wave';
+  const isBento = styleId === 'bento';
+  const isCreator = styleId === 'creator';
+  const isEditorial = styleId === 'editorial';
+
+  const containerClass = isVip
+    ? 'flex flex-col h-full bg-[#0A0D18] text-white'
+    : isCreator
+      ? 'flex flex-col h-full bg-gradient-to-b from-[#FAF5FF] via-white to-[#FFF1F6] dark:from-[#120D24] dark:via-[#0D1022] dark:to-[#180E22] text-text-primary dark:text-text-primary-dark'
+      : 'flex flex-col h-full bg-card dark:bg-card-dark text-text-primary dark:text-text-primary-dark';
+
+  const surfaceTile = isVip
+    ? 'bg-white/[0.06] hover:bg-white/[0.1] ring-1 ring-white/10 text-white'
+    : 'bg-white dark:bg-white/[0.05] ring-1 ring-black/[0.06] dark:ring-white/[0.08] text-text-primary dark:text-text-primary-dark shadow-sm hover:shadow-md';
+
+  const mutedText = isVip ? 'text-slate-400' : 'text-text-muted dark:text-text-muted-dark';
+
+  const topControls = (
+    <div className="flex items-center gap-1.5">
+      <button onClick={toggleDarkMode} className="bg-black/35 hover:bg-black/55 backdrop-blur-md p-2 rounded-full text-white transition-all ring-1 ring-white/20">
+        {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+      </button>
+      <button onClick={() => setShowQR(true)} className="bg-black/35 hover:bg-black/55 backdrop-blur-md p-2 rounded-full text-white transition-all ring-1 ring-white/20" title="QR Kodu">
+        <Share2 className="w-4 h-4" />
+      </button>
+      {shouldShowInstallButton && (
+        <button onClick={onInstallClick} className="bg-black/35 hover:bg-black/55 backdrop-blur-md p-2 rounded-full text-white transition-all ring-1 ring-white/20" title="Telefona Ekle">
+          <Download className="w-4 h-4" />
+        </button>
+      )}
+    </div>
+  );
+
+  return (
+    <div className={containerClass}>
+      {/* ==================== HEADER / BANNER BY STYLE ==================== */}
+      {isEditorial ? (
+        <div className="px-6 pt-5 pb-4">
+          <div className="flex items-center justify-between mb-5">
+            <div className="flex items-center gap-2 min-w-0">
+              {orgLogoUrl && (
+                <img src={orgLogoUrl} alt={company} className="h-6 w-auto max-w-[90px] object-contain rounded" />
+              )}
+              <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] truncate" style={{ color: cardAccent }}>
+                {company || 'KARDLY.SITE'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button onClick={toggleDarkMode} className="p-2 rounded-full bg-surface dark:bg-white/10 text-text-primary dark:text-white">
+                {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+              <button onClick={() => setShowQR(true)} className="p-2 rounded-full bg-surface dark:bg-white/10 text-text-primary dark:text-white">
+                <QrCode className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+          <div className="flex items-center gap-4">
+            <div className="w-24 h-24 rounded-2xl overflow-hidden shadow-lg shrink-0 ring-2 ring-black/5 dark:ring-white/10 bg-surface dark:bg-surface-dark">
+              {images.avatar ? (
+                <img src={images.avatar} alt={fullName} className="w-full h-full object-cover" />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center"><User className="w-10 h-10 opacity-40" /></div>
+              )}
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-2xl font-extrabold tracking-tight leading-tight">{fullName}</h1>
+              {role && <div className="text-sm font-bold mt-1" style={{ color: cardAccent }}>{role}</div>}
+              {location && (
+                <div className={`text-xs mt-1.5 flex items-center gap-1 ${mutedText}`}>
+                  <MapPin className="w-3.5 h-3.5" /> {location}
+                </div>
+              )}
+            </div>
+          </div>
+          {personal.bio && (
+            <p className={`mt-4 text-xs leading-relaxed border-l-2 pl-3 ${mutedText}`} style={{ borderColor: cardAccent }} dangerouslySetInnerHTML={{ __html: sanitizeHTML(personal.bio) }} />
+          )}
+        </div>
+      ) : (
+        <div className={`relative w-full overflow-hidden ${isWave ? 'h-56' : 'h-48'}`}>
+          {effectiveBanner ? (
+            <img src={effectiveBanner} alt="banner" className="w-full h-full object-cover" />
+          ) : (
+            <div className="w-full h-full" style={{ background: isVip ? 'linear-gradient(135deg, #111827 0%, #1E1B4B 55%, #090D18 100%)' : cardGradient }} />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-black/30 pointer-events-none" />
+
+          {/* Top Bar */}
+          <div className="absolute top-4 inset-x-4 flex items-center justify-between z-10 gap-2">
+            {(() => {
+              const badgeNode = orgLogoUrl ? (
+                <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/90 dark:bg-black/55 backdrop-blur-md shadow-sm max-w-full">
+                  <img src={orgLogoUrl} alt={company} className="h-5 w-auto max-w-[70px] object-contain" />
+                  {company && <span className="text-[10px] font-extrabold text-[#111633] dark:text-white truncate">{company}</span>}
+                </div>
+              ) : isWave ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/35 backdrop-blur-md ring-1 ring-white/20 text-white text-[11px] font-bold">
+                  <Sparkles className="w-3 h-3 text-amber-300" /> {company || 'Profesyonel'}
+                </span>
+              ) : isVip ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 backdrop-blur-md ring-1 ring-amber-400/40 text-amber-300 text-[10px] font-extrabold uppercase tracking-widest">
+                  VIP · {company || 'Kardly'}
+                </span>
+              ) : (
+                <span className="px-3 py-1 rounded-full bg-black/30 backdrop-blur-md ring-1 ring-white/15 text-white text-[11px] font-bold">
+                  {company || 'Kardly.site'}
+                </span>
+              );
+              return orgMiniSiteHref ? (
+                <a href={orgMiniSiteHref} title="Kurumsal Vitrin & Ekip Sayfasını Aç" className="max-w-[58%] hover:scale-[1.03] transition-transform">
+                  {badgeNode}
+                </a>
+              ) : badgeNode;
+            })()}
+
+            <div className="flex items-center gap-2">
+              {isWave && (
+                <span className="hidden xs:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/35 backdrop-blur-md ring-1 ring-white/20 text-white text-[11px] font-bold">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> Çevrimiçi
+                </span>
+              )}
+              {topControls}
+            </div>
+          </div>
+
+          {/* Concave Organic Wave Cutout for Boğaziçi Wave */}
+          {isWave && (
+            <svg
+              className="absolute -bottom-[1px] inset-x-0 w-full h-12 text-card dark:text-card-dark pointer-events-none"
+              viewBox="0 0 400 48"
+              preserveAspectRatio="none"
+            >
+              <path d="M0,48 Q200,-18 400,48 L400,48 L0,48 Z" fill="currentColor" />
+            </svg>
+          )}
+        </div>
+      )}
+
+      {/* ==================== BODY ==================== */}
+      <div className={`px-5 sm:px-6 pb-8 relative flex-1 flex flex-col ${isEditorial ? 'pt-2' : isWave ? '-mt-16' : '-mt-14'}`}>
+        {/* Centered Avatar + Verified Name (Non-editorial) */}
+        {!isEditorial && (
+          <div className="flex flex-col items-center text-center mb-5">
+            <div className="relative mb-3">
+              <div
+                className="w-28 h-28 rounded-full p-[3px] shadow-2xl"
+                style={{
+                  background: isVip ? 'linear-gradient(135deg, #F59E0B, #FDE68A, #B45309)' : cardGradient,
+                  boxShadow: isWave || isCreator ? `0 0 28px -4px ${cardAccent}88` : undefined,
+                }}
+              >
+                <div className={`w-full h-full rounded-full overflow-hidden ring-4 ${isVip ? 'ring-[#0A0D18] bg-[#111827]' : 'ring-white dark:ring-card-dark bg-surface dark:bg-surface-dark'}`}>
+                  {images.avatar ? (
+                    <img src={images.avatar} alt={fullName} className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center"><User className="w-11 h-11 opacity-40" /></div>
+                  )}
+                </div>
+              </div>
+              {(isWave || isVip) && (
+                <span
+                  className="absolute bottom-1 right-1 w-7 h-7 rounded-full flex items-center justify-center text-white ring-2 ring-white dark:ring-card-dark shadow-md"
+                  style={{ backgroundColor: isVip ? '#D97706' : cardAccent }}
+                >
+                  <Check className="w-4 h-4 stroke-[3]" />
+                </span>
+              )}
+            </div>
+
+            <div className="inline-flex items-center gap-1.5">
+              <h1 className="text-2xl font-extrabold tracking-tight leading-tight">{fullName}</h1>
+              {isWave && <ShieldCheck className="w-5 h-5 text-[#3B82F6] shrink-0" />}
+            </div>
+
+            {role && (
+              <div className="text-sm font-bold mt-1" style={{ color: isVip ? '#FBBF24' : cardAccent }}>
+                {role}
+              </div>
+            )}
+
+            {(company || location) && (
+              <div className={`flex flex-wrap items-center justify-center gap-2 mt-2 text-xs ${mutedText}`}>
+                {company && <span className="inline-flex items-center gap-1"><Briefcase className="w-3.5 h-3.5" /> {company}</span>}
+                {company && location && <span>·</span>}
+                {location && <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {location}</span>}
+              </div>
+            )}
+
+            {personal.bio && (
+              <p className={`mt-3 text-xs italic leading-relaxed max-w-xs ${mutedText}`} dangerouslySetInnerHTML={{ __html: sanitizeHTML(personal.bio) }} />
+            )}
+          </div>
+        )}
+
+        {/* ==================== ACTION ROW (Colorful Square Tiles) ==================== */}
+        {!isRevealed && (contact.email || contact.phone) ? (
+          <button
+            onClick={() => setContactRevealed(true)}
+            className="w-full mb-5 py-3.5 rounded-2xl font-bold text-sm text-white flex items-center justify-center gap-2 shadow-lg transition-all hover:-translate-y-0.5"
+            style={{ background: isVip ? 'linear-gradient(135deg, #D97706, #F59E0B)' : cardGradient }}
+          >
+            <Eye className="w-4 h-4" /> İletişim Bilgilerini Göster
+          </button>
+        ) : (
+          <div className="mb-6">
+            <div className="grid grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                onClick={generateVCard}
+                className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl font-bold text-[11px] sm:text-xs text-white flex flex-col items-center justify-center gap-1.5 shadow-lg transition-all hover:-translate-y-0.5 active:scale-95"
+                style={{
+                  background: isVip ? 'linear-gradient(135deg, #D97706, #F59E0B)' : cardGradient,
+                  boxShadow: `0 10px 22px -8px ${isVip ? '#F59E0B' : cardAccent}88`,
+                }}
+              >
+                <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                  <Save className="w-4 h-4" />
+                </span>
+                <span className="leading-tight text-center">Rehbere Ekle</span>
+              </button>
+
+              {whatsappLink && (
+                <a
+                  href={whatsappLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => onTrackEvent && onTrackEvent('whatsapp')}
+                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/25 transition-all hover:-translate-y-0.5 active:scale-95"
+                >
+                  <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                    <MessageCircle className="w-4 h-4" />
+                  </span>
+                  <span className="leading-tight text-center">WhatsApp</span>
+                </a>
+              )}
+
+              {contact.phone && (
+                <a
+                  href={`tel:${contact.phone}`}
+                  onClick={() => onTrackEvent && onTrackEvent('call')}
+                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-lg shadow-indigo-500/25 transition-all hover:-translate-y-0.5 active:scale-95"
+                >
+                  <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                    <Phone className="w-4 h-4" />
+                  </span>
+                  <span className="leading-tight text-center">Ara</span>
+                </a>
+              )}
+
+              {contact.email && (
+                <a
+                  href={`mailto:${contact.email}`}
+                  onClick={() => onTrackEvent && onTrackEvent('email')}
+                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-rose-500 to-pink-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-lg shadow-rose-500/25 transition-all hover:-translate-y-0.5 active:scale-95"
+                >
+                  <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                    <Mail className="w-4 h-4" />
+                  </span>
+                  <span className="leading-tight text-center">E-Posta</span>
+                </a>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowQR(true)}
+                className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-lg shadow-amber-500/25 transition-all hover:-translate-y-0.5 active:scale-95"
+              >
+                <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                  <QrCode className="w-4 h-4" />
+                </span>
+                <span className="leading-tight text-center">QR Kodu</span>
+              </button>
+
+              {showSendDetailsBlock && onOpenLeadForm && (
+                <button
+                  type="button"
+                  onClick={onOpenLeadForm}
+                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-lg shadow-violet-500/25 transition-all hover:-translate-y-0.5 active:scale-95"
+                >
+                  <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                    <Sparkles className="w-4 h-4" />
+                  </span>
+                  <span className="leading-tight text-center">Bilgi Bırak</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ==================== BOĞAZİÇİ WAVE SPLIT: LINKS + EMBEDDED QR ==================== */}
+        {isWave ? (
+          <div className="grid grid-cols-12 gap-3 mb-6 items-stretch">
+            <div className="col-span-7 flex flex-col gap-2">
+              {allLinks.length > 0 ? allLinks.slice(0, 5).map((link) => {
+                let host = '';
+                try { host = new URL(link.url).hostname.replace(/^www\./, ''); } catch (e) {}
+                return (
+                  <a
+                    key={link.id}
+                    href={link.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => onTrackEvent && onTrackEvent('link_click', link.title)}
+                    className={`group flex items-center gap-2.5 px-3 py-2 rounded-2xl transition-all hover:-translate-y-0.5 ${surfaceTile}`}
+                  >
+                    <span
+                      className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-white shadow-sm"
+                      style={{ background: cardGradient }}
+                    >
+                      <LinkGlyph link={link} className="w-3.5 h-3.5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold truncate leading-tight flex items-center gap-1">
+                        <span className="truncate">{sanitizeText(link.title || '')}</span>
+                        {link._isCorporate && (
+                          <span className="px-1.5 py-0.5 rounded text-[8px] font-extrabold uppercase bg-surface dark:bg-white/10 text-text-muted shrink-0">
+                            Kurum
+                          </span>
+                        )}
+                      </div>
+                      {host && <div className={`text-[10px] truncate ${mutedText}`}>{host}</div>}
+                    </div>
+                    <ArrowUpRight className="w-3.5 h-3.5 opacity-45 group-hover:opacity-100 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  </a>
+                );
+              }) : (
+                <div className={`flex-1 rounded-2xl p-4 flex flex-col justify-center text-center ${surfaceTile}`}>
+                  <div className="text-xs font-bold">Hızlı Paylaşım</div>
+                  <p className={`text-[11px] mt-1 ${mutedText}`}>Linkler sekmesinden bağlantılarınızı ekleyebilirsiniz.</p>
+                </div>
+              )}
+            </div>
+
+            {/* Embedded Live Scannable QR Card */}
+            <button
+              type="button"
+              onClick={() => setShowQR(true)}
+              className={`col-span-5 rounded-2xl p-3 flex flex-col items-center justify-center text-center gap-2 transition-all hover:-translate-y-0.5 ${surfaceTile}`}
+            >
+              {inlineQrUrl ? (
+                <img src={inlineQrUrl} alt="QR Kod" className="w-24 h-24 rounded-xl bg-white p-1.5 shadow-sm" />
+              ) : (
+                <QrCode className="w-16 h-16 opacity-70" />
+              )}
+              <div>
+                <div className="text-[11px] font-extrabold leading-tight">QR Kodu Tara</div>
+                <div className={`text-[9px] mt-0.5 ${mutedText}`}>Telefonuna Kaydet</div>
+              </div>
+            </button>
+          </div>
+        ) : (
+          allLinks.length > 0 && (
+            <div className="space-y-2 mb-6">
+              {allLinks.map((link) => {
+                let host = '';
+                try { host = new URL(link.url).hostname.replace(/^www\./, ''); } catch (e) {}
+                return (
+                  <a
+                    key={link.id}
+                    href={link.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => onTrackEvent && onTrackEvent('link_click', link.title)}
+                    className={`group flex items-center gap-3 px-3.5 py-2.5 rounded-2xl transition-all hover:-translate-y-0.5 ${surfaceTile}`}
+                  >
+                    <span
+                      className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 shadow-sm transition-transform group-hover:scale-105"
+                      style={
+                        isVip
+                          ? { background: 'linear-gradient(135deg, #F59E0B, #D97706)', color: '#0A0D18' }
+                          : { background: cardGradient, color: '#FFFFFF' }
+                      }
+                    >
+                      <LinkGlyph link={link} className="w-3.5 h-3.5" />
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[13px] font-bold truncate leading-tight flex items-center gap-1.5">
+                        <span className="truncate">{sanitizeText(link.title || '')}</span>
+                        {link._isCorporate && (
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-surface dark:bg-white/10 text-text-muted shrink-0">
+                            Kurum
+                          </span>
+                        )}
+                      </div>
+                      {host && <div className={`text-[11px] truncate ${mutedText}`}>{host}</div>}
+                    </div>
+                    <ArrowUpRight className="w-4 h-4 opacity-50 group-hover:opacity-100 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  </a>
+                );
+              })}
+            </div>
+          )
+        )}
+
+        {/* Bilgilerini Gönder + Lead CRM Capture */}
+        {showSendDetailsBlock && (
+          <div className="mb-6">
+            <button
+              type="button"
+              onClick={() => setShowSendOptions((v) => !v)}
+              className={`w-full py-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${
+                isVip ? 'bg-white/10 hover:bg-white/15 text-white ring-1 ring-white/15' : 'bg-[#111633] dark:bg-white text-white dark:text-[#111633]'
+              }`}
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>{showSendOptions ? 'Seçenekleri Gizle' : 'Bilgilerini Gönder'}</span>
+            </button>
+            {showSendOptions && (
+              <div className={`mt-2 space-y-2 rounded-2xl p-3 ${surfaceTile}`}>
+                {onOpenLeadForm && (
+                  <button
+                    type="button"
+                    onClick={onOpenLeadForm}
+                    className="w-full py-2.5 rounded-xl font-bold text-xs text-white flex items-center justify-center gap-2 shadow-sm"
+                    style={{ background: cardGradient }}
+                  >
+                    <Sparkles className="w-4 h-4" /> İletişim Formunu Doldur (Firmaya Kaydet)
+                  </button>
+                )}
+                {showWhatsappOption && (
+                  <a
+                    href={whatsappLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => onTrackEvent && onTrackEvent('whatsapp')}
+                    className="w-full py-2.5 rounded-xl bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2"
+                  >
+                    <MessageCircle className="w-4 h-4" /> WhatsApp ile Numaranı Gönder
+                  </a>
+                )}
+                {showEmailSendOption && (
+                  <a
+                    href={emailLink}
+                    onClick={() => onTrackEvent && onTrackEvent('email')}
+                    className={`w-full py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 ${surfaceTile}`}
+                  >
+                    <Mail className="w-4 h-4" /> E-posta ile Bilgilerini Gönder
+                  </a>
+                )}
+                {showDropCallOption && (
+                  <a
+                    href={dropCallLink}
+                    onClick={() => onTrackEvent && onTrackEvent('call')}
+                    className={`w-full py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 ${surfaceTile}`}
+                  >
+                    <Phone className="w-4 h-4" /> Çağrı Bırak
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Turkey Business Modules (Randevu, Katalog, Yorum, Mağaza + Konum & Yol Tarifi) */}
+        <TurkeyBusinessCardBlocks data={mergedCardData} accentColor={isVip ? '#F59E0B' : cardAccent} onTrackEvent={onTrackEvent} />
+
+        {/* Social Media Dock (Colorful Square Tiles) */}
+        {socialItems.length > 0 && (
+          <div className="grid grid-cols-4 sm:flex sm:flex-wrap items-center justify-center gap-2.5 sm:gap-3 mb-7">
+            {socialItems.map(({ url, Icon, label }) => {
+              const l = String(label || '').toLowerCase();
+              const tileGrad = l.includes('instagram')
+                ? 'from-pink-500 via-rose-500 to-amber-500'
+                : l.includes('linkedin')
+                  ? 'from-sky-500 to-blue-700'
+                  : l.includes('youtube')
+                    ? 'from-red-500 to-rose-700'
+                    : l.includes('facebook')
+                      ? 'from-blue-500 to-indigo-700'
+                      : l.includes('github')
+                        ? 'from-slate-700 to-slate-900'
+                        : l === 'x' || l.includes('twitter')
+                          ? 'from-zinc-800 to-black'
+                          : 'from-violet-500 to-fuchsia-600';
+              return (
+                <a
+                  key={label}
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={label}
+                  className="flex flex-col items-center gap-1 group"
+                >
+                  <div
+                    className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${tileGrad} text-white flex items-center justify-center shadow-md transition-all group-hover:-translate-y-0.5 active:scale-95`}
+                  >
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <span className={`text-[10px] font-bold truncate max-w-[64px] ${mutedText}`}>{label}</span>
+                </a>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Minimal Employee Action Pills (only visible to logged-in owner/member) */}
+        {data?._viewerCanScan && onOpenScanner && (
+          <div className="flex items-center justify-center gap-2 mb-3">
+            <button
+              type="button"
+              onClick={onOpenScanner}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-bold bg-action/10 text-action hover:bg-action hover:text-white ring-1 ring-action/20 transition-all"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span>Kart Tara (OCR)</span>
+            </button>
+            <a
+              href="/people"
+              className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-[11px] font-semibold transition-all ${surfaceTile}`}
+            >
+              <span>Panelim</span>
+              <ArrowUpRight className="w-3 h-3 opacity-70" />
+            </a>
+          </div>
+        )}
+
+        {/* Footer Brand Pill */}
+        <div className="pt-3 pb-1 text-center mt-auto">
+          <div className={`inline-flex items-center justify-center px-3.5 py-1.5 rounded-full ${isVip ? 'bg-white/[0.06] ring-1 ring-white/10' : 'bg-surface/70 dark:bg-white/[0.04]'}`}>
+            {isVip ? (
+              <img src="/graphics/Kardly_Logo_DarkBg.svg" alt="Kardly.site" className="h-5 w-auto" />
+            ) : (
+              <>
+                <img src="/graphics/Kardly_Logo.svg" alt="Kardly.site" className="h-5 w-auto dark:hidden" />
+                <img src="/graphics/Kardly_Logo_DarkBg.svg" alt="Kardly.site" className="h-5 w-auto hidden dark:block" />
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

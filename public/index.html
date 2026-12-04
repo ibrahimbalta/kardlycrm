@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#F43F7A" />
+    <meta name="description" content="Kardly.site — Kurumlar ve şirketler için tek panelden yönetilen dijital kartvizit platformu. Tüm çalışanlarınıza özel şablonlu, QR kodlu ve marka kilitli dijital kimlik oluşturun." />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; img-src 'self' data: https:; frame-src 'self' https://www.paytr.com; script-src 'self' 'unsafe-inline' https://www.paytr.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com;" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+    <link rel="icon" type="image/svg+xml" href="%PUBLIC_URL%/graphics/Kardly_Logo_Device.svg" />
+    <link rel="manifest" id="pwa-manifest" href="%PUBLIC_URL%/manifest.json" />
+    <link rel="apple-touch-icon" sizes="180x180" href="%PUBLIC_URL%/icons/icon-192.png" />
+    <script>
+      (function() {
+        const path = window.location.pathname || '';
+        const slug = path.replace(/^\//, '').split('/')[0];
+        const reserved = ['', 'admin', 'login', 'register', 'setup', 'people', 'users', 'settings', 'account', 'super-admin', 'forgot-password', 'reset-password', 'verify-email', 'invite'];
+        if (slug && !reserved.includes(slug)) {
+          const manifestLink = document.getElementById('pwa-manifest') || document.querySelector('link[rel="manifest"]');
+          if (manifestLink) {
+            manifestLink.setAttribute('href', '/manifest/' + slug + '.json');
+          }
+        }
+      })();
+    </script>
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Kardly.site — Kurumsal Dijital Kartvizit Platformu</title>
+    <script>
+      (function() {
+        const stored = localStorage.getItem('darkMode');
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const shouldBeDark = stored === 'true' || (stored === null && prefersDark);
+        if (shouldBeDark) {
+          document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.classList.remove('dark');
+        }
+      })();
+    </script>
+    <style>
+      .scrollbar-hide::-webkit-scrollbar { display: none; }
+      .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+      .animate-in { animation: animate-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+      @keyframes animate-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+  </head>
+  <body>
+    <noscript>Bu uygulamayı kullanmak için tarayıcınızda JavaScript'i etkinleştirmeniz gerekir.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

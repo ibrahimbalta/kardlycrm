@@ -1,0 +1,776 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Copy, Check, MapPin, Navigation, ExternalLink, Mail, Code, Sparkles,
+  Calendar, FileText, Video, Star, Download, Monitor
+} from 'lucide-react';
+
+export const LOCAL_PLATFORMS = [
+  { key: 'trendyol', name: 'Trendyol', short: 'TY', bg: '#F27A1A', fg: '#FFFFFF', placeholder: 'https://www.trendyol.com/magaza/...' },
+  { key: 'hepsiburada', name: 'Hepsiburada', short: 'HB', bg: '#FF6000', fg: '#FFFFFF', placeholder: 'https://www.hepsiburada.com/magaza/...' },
+  { key: 'sahibinden', name: 'Sahibinden', short: 'SH', bg: '#FFE800', fg: '#111633', placeholder: 'https://....sahibinden.com' },
+  { key: 'getircarsi', name: 'GetirÇarşı', short: 'GÇ', bg: '#5D3EBC', fg: '#FFFFFF', placeholder: 'https://getir.com/carsi/...' },
+  { key: 'yemeksepeti', name: 'Yemeksepeti', short: 'YS', bg: '#FA0050', fg: '#FFFFFF', placeholder: 'https://www.yemeksepeti.com/restaurant/...' },
+  { key: 'bionluk', name: 'Bionluk', short: 'BL', bg: '#10B981', fg: '#FFFFFF', placeholder: 'https://bionluk.com/...' },
+  { key: 'armut', name: 'Armut', short: 'AR', bg: '#27AE60', fg: '#FFFFFF', placeholder: 'https://armut.com/hizmetveren/...' },
+];
+
+const copySafe = async (text) => {
+  if (navigator.clipboard && window.isSecureContext) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); } finally { document.body.removeChild(ta); }
+};
+
+export function buildNavigationLinks(nav = {}) {
+  const lat = (nav.lat || '').trim();
+  const lng = (nav.lng || '').trim();
+  const hasCoords = lat && lng && !isNaN(Number(lat)) && !isNaN(Number(lng));
+  const query = encodeURIComponent((nav.address || nav.label || '').trim());
+
+  const google = nav.googleMapsUrl
+    ? nav.googleMapsUrl
+    : hasCoords
+      ? `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
+      : query
+        ? `https://www.google.com/maps/search/?api=1&query=${query}`
+        : null;
+
+  const yandex = hasCoords
+    ? `https://yandex.com.tr/harita/?rtext=~${lat},${lng}&rtt=auto`
+    : query
+      ? `https://yandex.com.tr/harita/?text=${query}`
+      : null;
+
+  const apple = hasCoords
+    ? `https://maps.apple.com/?daddr=${lat},${lng}`
+    : query
+      ? `https://maps.apple.com/?q=${query}`
+      : null;
+
+  return { google, yandex, apple };
+}
+
+/* ==========================================================================
+   1. PUBLIC CARD BLOCKS (Randevu, Katalog/Video, Yorum, Mağaza & Konum)
+   ========================================================================== */
+export function TurkeyBusinessCardBlocks({ data, accentColor = '#F43F7A', onTrackEvent }) {
+  const navigation = data?.navigation || {};
+  const localPlatforms = data?.localPlatforms || {};
+  const booking = data?.booking || {};
+  const media = data?.media || {};
+  const review = data?.review || {};
+
+  const activePlatforms = LOCAL_PLATFORMS.filter((p) => localPlatforms[p.key]);
+  const navLinks = buildNavigationLinks(navigation);
+  const hasNavigation = navigation.enabled && (navigation.address || navigation.googleMapsUrl || (navigation.lat && navigation.lng));
+  const hasBooking = Boolean(booking.enabled && booking.url);
+  const hasPdf = Boolean(media.pdfUrl);
+  const hasVideo = Boolean(media.videoUrl);
+  const hasReview = Boolean(review.enabled && review.url);
+
+  if (!hasNavigation && activePlatforms.length === 0 && !hasBooking && !hasPdf && !hasVideo && !hasReview) return null;
+
+  return (
+    <div className="space-y-4 mb-7">
+      {/* Toplantı / Randevu Planlama */}
+      {hasBooking && (
+        <a
+          href={booking.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => onTrackEvent && onTrackEvent('booking_click', booking.label || 'booking')}
+          className="group flex items-center gap-3 p-4 rounded-2xl bg-white dark:bg-white/[0.04] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
+        >
+          <span
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0 shadow-sm"
+            style={{ backgroundColor: accentColor }}
+          >
+            <Calendar className="w-5 h-5" />
+          </span>
+          <div className="flex-1 min-w-0">
+            <div className="text-sm font-extrabold text-text-primary dark:text-text-primary-dark truncate">
+              {booking.label || 'Toplantı / Randevu Planla'}
+            </div>
+            <div className="text-[11px] text-text-muted dark:text-text-muted-dark truncate">
+              Takvim üzerinden uygun saati seçin
+            </div>
+          </div>
+          <ExternalLink className="w-4 h-4 text-text-muted opacity-50 group-hover:opacity-100 shrink-0" />
+        </a>
+      )}
+
+      {/* Katalog / Broşür PDF & Tanıtım Videosu */}
+      {(hasPdf || hasVideo) && (
+        <div className="grid grid-cols-1 gap-2.5">
+          {hasPdf && (
+            <a
+              href={media.pdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => onTrackEvent && onTrackEvent('pdf_click', media.pdfTitle || 'pdf')}
+              className="group flex items-center gap-3 p-3.5 rounded-2xl bg-white dark:bg-white/[0.04] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
+            >
+              <span className="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <FileText className="w-4 h-4" />
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="text-xs font-extrabold text-text-primary dark:text-text-primary-dark truncate">
+                  {media.pdfTitle || 'Ürün Kataloğu / Broşür (PDF)'}
+                </div>
+                <div className="text-[10px] text-text-muted dark:text-text-muted-dark">Görüntüle veya İndir</div>
+              </div>
+              <Download className="w-4 h-4 text-text-muted opacity-60 group-hover:opacity-100 shrink-0" />
+            </a>
+          )}
+          {hasVideo && (
+            <a
+              href={media.videoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => onTrackEvent && onTrackEvent('video_click', media.videoTitle || 'video')}
+              className="group flex items-center gap-3 p-3.5 rounded-2xl bg-white dark:bg-white/[0.04] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
+            >
+              <span className="w-9 h-9 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                <Video className="w-4 h-4" />
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="text-xs font-extrabold text-text-primary dark:text-text-primary-dark truncate">
+                  {media.videoTitle || 'Şirket Tanıtım Videosunu İzle'}
+                </div>
+                <div className="text-[10px] text-text-muted dark:text-text-muted-dark">Video bağlantısını aç</div>
+              </div>
+              <ExternalLink className="w-4 h-4 text-text-muted opacity-60 group-hover:opacity-100 shrink-0" />
+            </a>
+          )}
+        </div>
+      )}
+
+      {/* Google Yorum / Puan Bırak */}
+      {hasReview && (
+        <a
+          href={review.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => onTrackEvent && onTrackEvent('review_click', review.label || 'review')}
+          className="group flex items-center gap-3 p-3.5 rounded-2xl bg-amber-50/80 dark:bg-amber-900/20 ring-1 ring-amber-400/30 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
+        >
+          <span className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+            <Star className="w-4 h-4 fill-current" />
+          </span>
+          <div className="flex-1 min-w-0">
+            <div className="text-xs font-extrabold text-text-primary dark:text-text-primary-dark truncate">
+              {review.label || 'Bizi Google’da Değerlendirin'}
+            </div>
+            <div className="text-[10px] text-amber-700 dark:text-amber-300 font-semibold">
+              ★★★★★ Memnuniyetinizi paylaşın
+            </div>
+          </div>
+          <ExternalLink className="w-4 h-4 text-amber-600 opacity-70 group-hover:opacity-100 shrink-0" />
+        </a>
+      )}
+      {/* E-Ticaret & Yerel Platform Rozetleri */}
+      {activePlatforms.length > 0 && (
+        <div className="space-y-2.5">
+          <div className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-text-muted dark:text-text-muted-dark px-1">
+            Mağaza & Platformlar
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            {activePlatforms.map((p) => (
+              <a
+                key={p.key}
+                href={localPlatforms[p.key]}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group flex items-center gap-2.5 p-3 rounded-2xl bg-white dark:bg-white/[0.04] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
+              >
+                <span
+                  className="w-8 h-8 rounded-xl flex items-center justify-center text-[11px] font-extrabold shrink-0 shadow-sm transition-transform group-hover:scale-105"
+                  style={{ backgroundColor: p.bg, color: p.fg }}
+                >
+                  {p.short}
+                </span>
+                <span className="text-xs font-bold text-text-primary dark:text-text-primary-dark truncate flex-1">
+                  {p.name}
+                </span>
+                <ExternalLink className="w-3.5 h-3.5 text-text-muted opacity-50 group-hover:opacity-100 shrink-0" />
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Akıllı Konum & Yol Tarifi Bloğu */}
+      {hasNavigation && (
+        <div className="rounded-2xl p-4 bg-white dark:bg-white/[0.04] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm space-y-3">
+          <div className="flex items-start gap-3">
+            <span
+              className="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0 shadow-sm"
+              style={{ backgroundColor: accentColor }}
+            >
+              <MapPin className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-sm font-extrabold text-text-primary dark:text-text-primary-dark">
+                {navigation.label || 'Konum & Yol Tarifi'}
+              </div>
+              {navigation.address && (
+                <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5 leading-relaxed">
+                  {navigation.address}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            {navLinks.google && (
+              <a
+                href={navLinks.google}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="py-2.5 px-2 rounded-xl bg-surface/80 dark:bg-white/[0.05] ring-1 ring-black/[0.05] dark:ring-white/[0.08] text-center text-[11px] font-bold text-text-primary dark:text-text-primary-dark hover:-translate-y-0.5 hover:shadow-sm transition-all flex flex-col items-center gap-1"
+              >
+                <Navigation className="w-3.5 h-3.5 text-[#4285F4]" />
+                <span>Google Maps</span>
+              </a>
+            )}
+            {navLinks.yandex && (
+              <a
+                href={navLinks.yandex}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="py-2.5 px-2 rounded-xl bg-surface/80 dark:bg-white/[0.05] ring-1 ring-black/[0.05] dark:ring-white/[0.08] text-center text-[11px] font-bold text-text-primary dark:text-text-primary-dark hover:-translate-y-0.5 hover:shadow-sm transition-all flex flex-col items-center gap-1"
+              >
+                <Navigation className="w-3.5 h-3.5 text-[#FC3F1D]" />
+                <span>Yandex</span>
+              </a>
+            )}
+            {navLinks.apple && (
+              <a
+                href={navLinks.apple}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="py-2.5 px-2 rounded-xl bg-surface/80 dark:bg-white/[0.05] ring-1 ring-black/[0.05] dark:ring-white/[0.08] text-center text-[11px] font-bold text-text-primary dark:text-text-primary-dark hover:-translate-y-0.5 hover:shadow-sm transition-all flex flex-col items-center gap-1"
+              >
+                <Navigation className="w-3.5 h-3.5 text-text-primary dark:text-white" />
+                <span>Apple Maps</span>
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ==========================================================================
+   2. CARD EDITOR TAB — KONUM, YEREL PLATFORMLAR & E-POSTA İMZASI
+   ========================================================================== */
+export function TurkeyBusinessEditor({ data, setData, slug, settings }) {
+  const navigation = data.navigation || { enabled: false, label: '', address: '', googleMapsUrl: '', lat: '', lng: '' };
+  const localPlatforms = data.localPlatforms || {};
+  const booking = data.booking || { enabled: false, label: '', url: '' };
+  const media = data.media || { pdfTitle: '', pdfUrl: '', videoTitle: '', videoUrl: '' };
+  const review = data.review || { enabled: false, label: '', url: '' };
+
+  const [subSection, setSubSection] = useState('location'); // location | platforms | growth | signature | zoombg
+  const [sigCopied, setSigCopied] = useState(null);
+  const [sigQrUrl, setSigQrUrl] = useState('');
+  const [bgVariant, setBgVariant] = useState('dark');
+  const [generatingBg, setGeneratingBg] = useState(false);
+
+  const cardUrl = typeof window !== 'undefined'
+    ? `${window.location.origin}/${data._shortCode || slug || ''}?src=qr`
+    : `https://kardly.site/${data._shortCode || slug || ''}?src=qr`;
+
+  const accentHex =
+    settings?.theme_colors?.find((c) => c.name === data.theme?.color)?.buttonStyle || '#F43F7A';
+
+  useEffect(() => {
+    if (subSection !== 'signature' && subSection !== 'zoombg') return;
+    let cancelled = false;
+    import('qrcode').then((QRCode) => {
+      QRCode.toDataURL(cardUrl, { width: 240, margin: 1 }).then((url) => {
+        if (!cancelled) setSigQrUrl(url);
+      }).catch(() => {});
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [subSection, cardUrl]);
+
+  const updateBooking = (patch) => {
+    setData((prev) => ({
+      ...prev,
+      booking: { ...(prev.booking || booking), ...patch },
+    }));
+  };
+
+  const updateMedia = (patch) => {
+    setData((prev) => ({
+      ...prev,
+      media: { ...(prev.media || media), ...patch },
+    }));
+  };
+
+  const updateReview = (patch) => {
+    setData((prev) => ({
+      ...prev,
+      review: { ...(prev.review || review), ...patch },
+    }));
+  };
+
+  const handleDownloadZoomBackground = async () => {
+    setGeneratingBg(true);
+    try {
+      const QRCode = await import('qrcode');
+      const qrDataUrl = await QRCode.toDataURL(cardUrl, { width: 320, margin: 1 });
+      const canvas = document.createElement('canvas');
+      canvas.width = 1920;
+      canvas.height = 1080;
+      const ctx = canvas.getContext('2d');
+
+      const isDark = bgVariant === 'dark';
+      const grad = ctx.createLinearGradient(0, 0, 1920, 1080);
+      if (isDark) {
+        grad.addColorStop(0, '#0B1021');
+        grad.addColorStop(1, '#192244');
+      } else {
+        grad.addColorStop(0, '#F8FAFC');
+        grad.addColorStop(1, '#EEF2FF');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1920, 1080);
+
+      // Accent top bar
+      ctx.fillStyle = accentHex;
+      ctx.fillRect(0, 0, 1920, 16);
+
+      // Left-top corporate badge (avoids center webcam silhouette)
+      ctx.fillStyle = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(17,22,51,0.06)';
+      ctx.beginPath();
+      ctx.roundRect(72, 72, 620, 210, 28);
+      ctx.fill();
+
+      ctx.fillStyle = isDark ? '#FFFFFF' : '#111633';
+      ctx.font = 'bold 46px Arial, sans-serif';
+      ctx.fillText(fullName, 108, 145);
+
+      ctx.fillStyle = accentHex;
+      ctx.font = 'bold 30px Arial, sans-serif';
+      ctx.fillText(role, 108, 195);
+
+      ctx.fillStyle = isDark ? '#CBD5E1' : '#475569';
+      ctx.font = '26px Arial, sans-serif';
+      ctx.fillText(company, 108, 242);
+
+      // Right-top QR card for camera scan during Zoom/Meet calls
+      const qrBoxX = 1520;
+      const qrBoxY = 72;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.roundRect(qrBoxX, qrBoxY, 328, 390, 28);
+      ctx.fill();
+
+      await new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          ctx.drawImage(img, qrBoxX + 24, qrBoxY + 24, 280, 280);
+          resolve();
+        };
+        img.onerror = resolve;
+        img.src = qrDataUrl;
+      });
+
+      ctx.fillStyle = '#111633';
+      ctx.font = 'bold 24px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Kartviziti Tara', qrBoxX + 164, qrBoxY + 340);
+      ctx.fillStyle = '#64748B';
+      ctx.font = '18px Arial, sans-serif';
+      ctx.fillText('Kardly.site', qrBoxX + 164, qrBoxY + 368);
+
+      const url = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${slug || 'kardly'}-toplanti-arkaplani.png`;
+      a.click();
+    } finally {
+      setGeneratingBg(false);
+    }
+  };
+
+  const updateNavigation = (patch) => {
+    setData((prev) => ({
+      ...prev,
+      navigation: { ...(prev.navigation || navigation), ...patch },
+    }));
+  };
+
+  const updatePlatform = (key, value) => {
+    setData((prev) => ({
+      ...prev,
+      localPlatforms: { ...(prev.localPlatforms || {}), [key]: value },
+    }));
+  };
+
+  const fullName = `${data.personal?.firstName || ''} ${data.personal?.lastName || ''}`.trim() || 'Ad Soyad';
+  const role = data.personal?.title || 'Unvan';
+  const company = settings?.default_organisation || data.personal?.company || 'Kardly.site';
+  const phone = data.contact?.phone || '';
+  const email = data.contact?.email || '';
+  const website = data.contact?.website || '';
+  const rawLogo = settings?.company_logo_url || data?._orgBrand?.companyLogoUrl || '';
+  const logoSrc = rawLogo
+    ? (rawLogo.startsWith('http') ? rawLogo : (typeof window !== 'undefined' ? `${window.location.origin}${rawLogo}` : rawLogo))
+    : '';
+
+  const signatureHtml = `<table cellpadding="0" cellspacing="0" border="0" style="font-family:Arial,Helvetica,sans-serif;color:#111633;line-height:1.45;border-collapse:collapse;">
+  <tr>
+    <td style="padding-right:16px;border-right:3px solid ${accentHex};vertical-align:top;">
+      ${logoSrc ? `<div style="margin-bottom:8px;"><img src="${logoSrc}" alt="${company}" style="height:26px;max-width:140px;object-fit:contain;display:block;" /></div>` : ''}
+      <div style="font-size:16px;font-weight:700;color:#111633;">${fullName}</div>
+      <div style="font-size:13px;font-weight:600;color:${accentHex};margin-top:2px;">${role}</div>
+      <div style="font-size:12px;color:#64708C;margin-bottom:8px;">${company}</div>
+      ${phone ? `<div style="font-size:12px;color:#334155;">Tel: <a href="tel:${phone}" style="color:#111633;text-decoration:none;">${phone}</a></div>` : ''}
+      ${email ? `<div style="font-size:12px;color:#334155;">E-posta: <a href="mailto:${email}" style="color:#111633;text-decoration:none;">${email}</a></div>` : ''}
+      ${website ? `<div style="font-size:12px;color:#334155;">Web: <a href="${website}" style="color:${accentHex};text-decoration:none;">${website}</a></div>` : ''}
+      <div style="margin-top:8px;">
+        <a href="${cardUrl}" style="display:inline-block;padding:5px 12px;background:${accentHex};color:#ffffff;font-size:11px;font-weight:700;border-radius:999px;text-decoration:none;">Dijital Kartvizitim (Kardly.site)</a>
+      </div>
+    </td>
+    ${sigQrUrl ? `<td style="padding-left:14px;vertical-align:middle;text-align:center;">
+      <a href="${cardUrl}"><img src="${sigQrUrl}" width="76" height="76" alt="QR" style="display:block;border-radius:8px;border:1px solid #E2E8F0;" /></a>
+      <div style="font-size:9px;color:#64708C;margin-top:4px;">Kardly.site</div>
+    </td>` : ''}
+  </tr>
+</table>`;
+
+  const handleCopySignatureRich = async () => {
+    try {
+      if (navigator.clipboard && window.ClipboardItem) {
+        const htmlBlob = new Blob([signatureHtml], { type: 'text/html' });
+        const textBlob = new Blob([`${fullName} | ${role} — ${company}\n${cardUrl}`], { type: 'text/plain' });
+        await navigator.clipboard.write([new window.ClipboardItem({ 'text/html': htmlBlob, 'text/plain': textBlob })]);
+      } else {
+        await copySafe(signatureHtml);
+      }
+      setSigCopied('rich');
+      setTimeout(() => setSigCopied(null), 2000);
+    } catch {
+      await copySafe(signatureHtml);
+      setSigCopied('rich');
+      setTimeout(() => setSigCopied(null), 2000);
+    }
+  };
+
+  const handleCopySignatureHtml = async () => {
+    await copySafe(signatureHtml);
+    setSigCopied('html');
+    setTimeout(() => setSigCopied(null), 2000);
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Sub-navigation pills */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        {[
+          { id: 'location', label: 'Konum & Harita', icon: MapPin },
+          { id: 'platforms', label: 'Yerel Mağaza', icon: Sparkles },
+          { id: 'growth', label: 'Randevu & Medya', icon: Calendar },
+          { id: 'signature', label: 'E-Posta İmzası', icon: Mail },
+          { id: 'zoombg', label: 'Toplantı Arka Planı', icon: Monitor },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = subSection === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setSubSection(item.id)}
+              className={`px-3 py-2.5 rounded-input text-xs font-bold flex items-center justify-center gap-1.5 border transition-all ${
+                active
+                  ? 'bg-action text-white border-action shadow-sm'
+                  : 'bg-surface dark:bg-surface-dark border-border dark:border-border-dark text-text-secondary dark:text-text-secondary-dark hover:border-action'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 1. Akıllı Konum & Yol Tarifi Editor */}
+      {subSection === 'location' && (
+        <div className="space-y-4">
+          <label className="flex items-center justify-between p-4 rounded-input bg-surface dark:bg-surface-dark border border-border dark:border-border-dark cursor-pointer">
+            <div>
+              <div className="text-sm font-bold text-text-primary dark:text-text-primary-dark">Akıllı Yol Tarifi Bloğunu Göster</div>
+              <div className="text-xs text-text-muted dark:text-text-muted-dark">Google Maps, Yandex Navigasyon ve Apple Harita tek dokunuşla açılır.</div>
+            </div>
+            <input
+              type="checkbox"
+              checked={Boolean(navigation.enabled)}
+              onChange={(e) => updateNavigation({ enabled: e.target.checked })}
+              className="w-5 h-5 accent-[#F43F7A]"
+            />
+          </label>
+
+          <input
+            type="text"
+            value={navigation.label || ''}
+            onChange={(e) => updateNavigation({ label: e.target.value })}
+            placeholder="Şube / Ofis Adı (Örn. Merkez Ofis — Maslak)"
+            className="w-full px-4 py-2.5 rounded-input border border-input-border dark:border-input-border-dark bg-input-bg dark:bg-input-bg-dark text-sm text-text-primary dark:text-text-primary-dark"
+          />
+          <textarea
+            rows={2}
+            value={navigation.address || ''}
+            onChange={(e) => updateNavigation({ address: e.target.value })}
+            placeholder="Açık Adres (Yandex & Apple Maps araması için kullanılır)"
+            className="w-full px-4 py-2.5 rounded-input border border-input-border dark:border-input-border-dark bg-input-bg dark:bg-input-bg-dark text-sm text-text-primary dark:text-text-primary-dark"
+          />
+          <input
+            type="url"
+            value={navigation.googleMapsUrl || ''}
+            onChange={(e) => updateNavigation({ googleMapsUrl: e.target.value })}
+            placeholder="Google Haritalar Paylaşım Linki (Opsiyonel)"
+            className="w-full px-4 py-2.5 rounded-input border border-input-border dark:border-input-border-dark bg-input-bg dark:bg-input-bg-dark text-sm text-text-primary dark:text-text-primary-dark"
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <input
+              type="text"
+              value={navigation.lat || ''}
+              onChange={(e) => updateNavigation({ lat: e.target.value })}
+              placeholder="Enlem (Örn. 41.1086)"
+              className="px-4 py-2.5 rounded-input border border-input-border dark:border-input-border-dark bg-input-bg dark:bg-input-bg-dark text-xs font-mono text-text-primary dark:text-text-primary-dark"
+            />
+            <input
+              type="text"
+              value={navigation.lng || ''}
+              onChange={(e) => updateNavigation({ lng: e.target.value })}
+              placeholder="Boylam (Örn. 29.0205)"
+              className="px-4 py-2.5 rounded-input border border-input-border dark:border-input-border-dark bg-input-bg dark:bg-input-bg-dark text-xs font-mono text-text-primary dark:text-text-primary-dark"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* 2. Yerel E-Ticaret & Hizmet Platformları */}
+      {subSection === 'platforms' && (
+        <div className="space-y-3">
+          <p className="text-xs text-text-muted dark:text-text-muted-dark">
+            Doldurduğunuz platformlar kartvizitinizde kendi marka renkleriyle şık mağaza rozetleri olarak görünür.
+          </p>
+          {LOCAL_PLATFORMS.map((p) => (
+            <div key={p.key} className="flex items-center gap-3">
+              <span
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-xs font-extrabold shrink-0 shadow-sm"
+                style={{ backgroundColor: p.bg, color: p.fg }}
+              >
+                {p.short}
+              </span>
+              <input
+                type="url"
+                value={localPlatforms[p.key] || ''}
+                onChange={(e) => updatePlatform(p.key, e.target.value)}
+                placeholder={`${p.name} — ${p.placeholder}`}
+                className="flex-1 px-4 py-2.5 rounded-input border border-input-border dark:border-input-border-dark bg-input-bg dark:bg-input-bg-dark text-sm text-text-primary dark:text-text-primary-dark"
+              />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 3. Randevu, Katalog PDF, Video & Google Yorum */}
+      {subSection === 'growth' && (
+        <div className="space-y-5">
+          {/* Booking */}
+          <div className="p-4 rounded-2xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark space-y-3">
+            <label className="flex items-center justify-between cursor-pointer">
+              <div>
+                <div className="text-sm font-bold text-text-primary dark:text-text-primary-dark">Toplantı / Randevu Planlama</div>
+                <div className="text-xs text-text-muted">Calendly, Cal.com veya Google Takvim linkiniz</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(booking.enabled)}
+                onChange={(e) => updateBooking({ enabled: e.target.checked })}
+                className="w-5 h-5 accent-[#F43F7A]"
+              />
+            </label>
+            <input
+              type="text"
+              value={booking.label || ''}
+              onChange={(e) => updateBooking({ label: e.target.value })}
+              placeholder="Buton Başlığı (Örn. 15 Dk Tanışma Toplantısı)"
+              className="w-full px-3.5 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-input-border dark:border-input-border-dark text-sm"
+            />
+            <input
+              type="url"
+              value={booking.url || ''}
+              onChange={(e) => updateBooking({ url: e.target.value })}
+              placeholder="https://cal.com/adiniz veya https://calendly.com/..."
+              className="w-full px-3.5 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-input-border dark:border-input-border-dark text-sm"
+            />
+          </div>
+
+          {/* Katalog / Video */}
+          <div className="p-4 rounded-2xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark space-y-3">
+            <div className="text-sm font-bold text-text-primary dark:text-text-primary-dark">Katalog PDF & Tanıtım Videosu</div>
+            <input
+              type="text"
+              value={media.pdfTitle || ''}
+              onChange={(e) => updateMedia({ pdfTitle: e.target.value })}
+              placeholder="Broşür Başlığı (Örn. 2026 Kurumsal Fiyat Listesi)"
+              className="w-full px-3.5 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-input-border dark:border-input-border-dark text-sm"
+            />
+            <input
+              type="url"
+              value={media.pdfUrl || ''}
+              onChange={(e) => updateMedia({ pdfUrl: e.target.value })}
+              placeholder="PDF Katalog URL (https://...)"
+              className="w-full px-3.5 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-input-border dark:border-input-border-dark text-sm"
+            />
+            <input
+              type="text"
+              value={media.videoTitle || ''}
+              onChange={(e) => updateMedia({ videoTitle: e.target.value })}
+              placeholder="Video Başlığı (Örn. Şirket Tanıtım Filmi)"
+              className="w-full px-3.5 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-input-border dark:border-input-border-dark text-sm"
+            />
+            <input
+              type="url"
+              value={media.videoUrl || ''}
+              onChange={(e) => updateMedia({ videoUrl: e.target.value })}
+              placeholder="YouTube / Vimeo URL (https://youtube.com/...)"
+              className="w-full px-3.5 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-input-border dark:border-input-border-dark text-sm"
+            />
+          </div>
+
+          {/* Google Yorum */}
+          <div className="p-4 rounded-2xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark space-y-3">
+            <label className="flex items-center justify-between cursor-pointer">
+              <div>
+                <div className="text-sm font-bold text-text-primary dark:text-text-primary-dark">Google Yorum & Puan Toplama</div>
+                <div className="text-xs text-text-muted">Müşterilerinizi tek tıkla Google yorum sayfanıza yönlendirin</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(review.enabled)}
+                onChange={(e) => updateReview({ enabled: e.target.checked })}
+                className="w-5 h-5 accent-[#F43F7A]"
+              />
+            </label>
+            <input
+              type="text"
+              value={review.label || ''}
+              onChange={(e) => updateReview({ label: e.target.value })}
+              placeholder="Buton Başlığı (Örn. Bizi Google'da Değerlendirin)"
+              className="w-full px-3.5 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-input-border dark:border-input-border-dark text-sm"
+            />
+            <input
+              type="url"
+              value={review.url || ''}
+              onChange={(e) => updateReview({ url: e.target.value })}
+              placeholder="Google Yorum Linki (https://g.page/r/.../review)"
+              className="w-full px-3.5 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-input-border dark:border-input-border-dark text-sm"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* 4. Sanal Toplantı Arka Planı (Zoom / Meet / Teams) */}
+      {subSection === 'zoombg' && (
+        <div className="space-y-4">
+          <p className="text-xs text-text-muted dark:text-text-muted-dark">
+            Online toplantılarda kamera karşısında adınız, şirketiniz ve telefonla taranabilir QR kodunuzun görünmesi için 1920×1080 sanal arka plan indirin.
+          </p>
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setBgVariant('dark')}
+              className={`flex-1 py-2 rounded-xl text-xs font-bold border-2 ${bgVariant === 'dark' ? 'border-action bg-[#0B1021] text-white' : 'border-border dark:border-border-dark'}`}
+            >
+              Koyu Kurumsal Tema
+            </button>
+            <button
+              type="button"
+              onClick={() => setBgVariant('light')}
+              className={`flex-1 py-2 rounded-xl text-xs font-bold border-2 ${bgVariant === 'light' ? 'border-action bg-slate-100 text-[#111633]' : 'border-border dark:border-border-dark'}`}
+            >
+              Açık Modern Tema
+            </button>
+          </div>
+
+          <div
+            className={`aspect-video w-full rounded-2xl overflow-hidden border border-border dark:border-border-dark p-4 flex items-start justify-between relative ${
+              bgVariant === 'dark' ? 'bg-gradient-to-br from-[#0B1021] to-[#192244] text-white' : 'bg-gradient-to-br from-slate-50 to-indigo-50 text-[#111633]'
+            }`}
+          >
+            <div className="absolute top-0 inset-x-0 h-1.5" style={{ backgroundColor: accentHex }} />
+            <div className={`p-3 rounded-xl max-w-[55%] ${bgVariant === 'dark' ? 'bg-white/10' : 'bg-[#111633]/5'}`}>
+              <div className="font-extrabold text-sm truncate">{fullName}</div>
+              <div className="text-xs font-bold truncate" style={{ color: accentHex }}>{role}</div>
+              <div className="text-[11px] opacity-80 truncate">{company}</div>
+            </div>
+            {sigQrUrl && (
+              <div className="bg-white p-2 rounded-xl text-center shadow-md">
+                <img src={sigQrUrl} alt="QR" className="w-16 h-16" />
+                <div className="text-[9px] font-bold text-[#111633] mt-0.5">Kartviziti Tara</div>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            disabled={generatingBg}
+            onClick={handleDownloadZoomBackground}
+            className="w-full py-3 rounded-full bg-action text-white font-bold text-xs flex items-center justify-center gap-2 hover:opacity-90 shadow-md"
+          >
+            <Download className="w-4 h-4" />
+            <span>{generatingBg ? 'PNG Hazırlanıyor...' : '1920×1080 Toplantı Arka Planı İndir (PNG)'}</span>
+          </button>
+        </div>
+      )}
+
+      {/* 5. E-Posta İmzası Oluşturucu */}
+      {subSection === 'signature' && (
+        <div className="space-y-4">
+          <p className="text-xs text-text-muted dark:text-text-muted-dark">
+            Kartvizit bilgilerinizden otomatik oluşturulan kurumsal e-posta imzanızı tek tıkla kopyalayıp Gmail, Outlook veya Apple Mail ayarlarınıza yapıştırabilirsiniz.
+          </p>
+
+          <div className="p-5 rounded-container bg-white border border-border shadow-sm overflow-x-auto">
+            <div dangerouslySetInnerHTML={{ __html: signatureHtml }} />
+          </div>
+
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              onClick={handleCopySignatureRich}
+              className="flex-1 py-3 px-4 rounded-full bg-action text-white text-xs font-bold flex items-center justify-center gap-2 hover:bg-action-hover transition-colors shadow-md"
+            >
+              {sigCopied === 'rich' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              {sigCopied === 'rich' ? 'Kopyalandı! Gmail/Outlook’a Yapıştırın' : 'Gmail / Outlook İçin Kopyala'}
+            </button>
+            <button
+              type="button"
+              onClick={handleCopySignatureHtml}
+              className="py-3 px-4 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-text-primary dark:text-text-primary-dark text-xs font-bold flex items-center justify-center gap-2 hover:border-action transition-colors"
+            >
+              {sigCopied === 'html' ? <Check className="w-4 h-4 text-emerald-500" /> : <Code className="w-4 h-4" />}
+              {sigCopied === 'html' ? 'HTML Kopyalandı!' : 'HTML Kodu Kopyala'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
