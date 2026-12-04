@@ -5360,27 +5360,65 @@ async function getSharedOcrWorker() {
 }
 
 function parseBusinessCardTextServer(rawText = '') {
+  const cleanLineNoise = (l) => String(l || '')
+    .replace(/^[^A-Za-z0-9ÇĞİÖŞÜçğıöşü+(@]+/, '')
+    .replace(/[|_~`^*]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
   const lines = String(rawText || '')
     .split(/\r?\n/)
-    .map((l) => l.replace(/^[^A-Za-z0-9ÇĞİÖŞÜçğıöşü+]+/, '').trim())
-    .filter((l) => l.length >= 2);
+    .map(cleanLineNoise)
+    .filter((l) => {
+      const alphaNum = l.replace(/[^A-Za-z0-9ÇĞİÖŞÜçğıöşü]/g, '');
+      return l.length >= 2 && alphaNum.length >= 2;
+    });
 
-  const emailMatch = rawText.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
-  const phoneMatches = rawText.match(/(?:\+?\d[\d\s\-().]{7,}\d)/g) || [];
-  const bestPhone = phoneMatches.find((p) => p.replace(/\D/g, '').length >= 9) || phoneMatches[0] || '';
-  const urlMatch = rawText.match(/(?:https?:\/\/|www\.)[^\s,;]+/i);
+  const normalizedForContact = lines.join('\n');
+  const emailMatch = normalizedForContact.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  const urlMatch = normalizedForContact.match(/(?:https?:\/\/|www\.)[^\s,;]+/i);
 
-  const isTitleLine = (l) => /\b(müdür|müdürü|direktör|direktörü|uzman|uzmanı|yönetici|kurucu|ortak|ceo|cto|cfo|coo|vp|manager|director|head|engineer|developer|designer|mimar|avukat|doktor|dr\.|danışman|temsilci|koordinatör|başkan|genel)\b/i.test(l);
-  const isCompanyLine = (l) => /\b(a\.?ş\.?|ltd\.?|şti\.?|inc\.?|llc|corp|holding|grup|group|teknoloji|lojistik|inşaat|ajans|bilişim|danışmanlık|mühendislik|sanayi|ticaret)\b/i.test(l);
-  const isAddressLine = (l) => /\b(mah\.?|mahalle|cad\.?|cadde|sok\.?|sokak|no:|kat:|daire|bulvar|bulvarı|ilçe|istanbul|ankara|izmir|bursa|antalya|türkiye)\b/i.test(l) || /\b\d{5}\b/.test(l);
+  // Prioritize mobile/main phone lines over fax lines
+  const phoneCandidates = [];
+  for (const line of lines) {
+    const isFax = /\b(faks|fax)\b/i.test(line);
+    const cleanedDigitsLine = line.replace(/(?<=\d)[Oo](?=\d)/g, '0').replace(/(?<=\d)[Il](?=\d)/g, '1');
+    const matches = cleanedDigitsLine.match(/(?:\+?90\s*)?(?:\(?0?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2}|\+?\d[\d\s\-().]{7,}\d)/g) || [];
+    for (const m of matches) {
+      const digits = m.replace(/\D/g, '');
+      if (digits.length >= 10 && digits.length <= 15) {
+        phoneCandidates.push({
+          value: m.replace(/\s+/g, ' ').trim(),
+          digits,
+          isMobile: /^(90)?0?5\d{9}$/.test(digits),
+          isFax,
+        });
+      }
+    }
+  }
+  const bestPhoneObj =
+    phoneCandidates.find((p) => !p.isFax && p.isMobile) ||
+    phoneCandidates.find((p) => !p.isFax) ||
+    phoneCandidates[0];
+  const bestPhone = bestPhoneObj?.value || '';
+
+  const isTitleLine = (l) => /\b(müdür|müdürü|direktör|direktörü|uzman|uzmanı|yönetici|kurucu|ortak|ceo|cto|cfo|coo|vp|manager|director|head|engineer|developer|designer|mimar|avukat|doktor|dr\.|danışman|temsilci|koordinatör|başkan|genel|yetkili|satış|pazarlama|teknik|sorumlu)\b/i.test(l);
+  const isCompanyLine = (l) => /\b(a\.?ş\.?|ltd\.?|şti\.?|inc\.?|llc|corp|holding|grup|group|teknoloji|lojistik|inşaat|ajans|bilişim|danışmanlık|mühendislik|sanayi|ticaret|güvenlik|sistemleri|kamera|elektrik|elektronik|otomotiv|yapı|mimarlık|sağlık|gıda|tekstil|enerji|medya|turizm|sigorta|gayrimenkul|emlak|hizmetleri)\b/i.test(l);
+  const isAddressLine = (l) => /\b(mah\.?|mahalle|mahallesi|cad\.?|cadde|caddesi|sok\.?|sokak|no:|kat:|daire|bulvar|bulvarı|ilçe|adres|istanbul|ankara|izmir|bursa|antalya|adana|konya|gaziantep|türkiye|turkey)\b/i.test(l) || /\b\d{5}\b/.test(l);
+  const isContactMetaLine = (l) => /^(tel|gsm|cep|mob|mobil|faks|fax|e-?posta|e-?mail|mail|web)\b[:\s]/i.test(l);
+  const isProbablePersonName = (l) => {
+    if (/\d/.test(l) || isCompanyLine(l) || isTitleLine(l) || isAddressLine(l)) return false;
+    const words = l.split(/\s+/).filter(Boolean);
+    return words.length >= 2 && words.length <= 4 && words.every((w) => /^[A-Za-zÇĞİÖŞÜçğıöşü.\-']{2,}$/.test(w));
+  };
 
   const candidateLines = lines.filter((line) => {
-    if (emailMatch && line.includes(emailMatch[0])) return false;
-    if (bestPhone && line.includes(bestPhone.trim())) return false;
-    if (urlMatch && line.includes(urlMatch[0])) return false;
-    if (/^\d[\d\s\-().]+$/.test(line)) return false;
-    if (/^[A-ZÇĞİÖŞÜ]{1,2}$/.test(line)) return false; // skip 1-2 char monogram logos
-    if (isAddressLine(line)) return false;
+    if (emailMatch && line.toLowerCase().includes(emailMatch[0].toLowerCase())) return false;
+    if (bestPhone && line.includes(bestPhone)) return false;
+    if (urlMatch && line.toLowerCase().includes(urlMatch[0].toLowerCase())) return false;
+    if (/^\+?\d[\d\s\-().]+$/.test(line)) return false;
+    if (/^[A-ZÇĞİÖŞÜ]{1,2}$/.test(line)) return false;
+    if (isAddressLine(line) || isContactMetaLine(line)) return false;
     return true;
   });
 
@@ -5388,9 +5426,13 @@ function parseBusinessCardTextServer(rawText = '') {
   let visitorCompany = candidateLines.find((l) => l !== visitorTitle && isCompanyLine(l)) || '';
   const remaining = candidateLines.filter((l) => l !== visitorTitle && l !== visitorCompany);
 
-  let visitorName = remaining[0] || '';
-  if (!visitorTitle && remaining[1]) visitorTitle = remaining[1];
-  if (!visitorCompany && remaining[2]) visitorCompany = remaining[2];
+  let visitorName = remaining.find(isProbablePersonName) || remaining.find((l) => l.length >= 4 && !/^[A-ZÇĞİÖŞÜ\s!]{12,}$/.test(l)) || remaining[0] || '';
+  if (!visitorTitle) {
+    visitorTitle = remaining.find((l) => l !== visitorName) || '';
+  }
+  if (!visitorCompany) {
+    visitorCompany = remaining.find((l) => l !== visitorName && l !== visitorTitle) || '';
+  }
 
   // If company still empty, infer brand name from email domain or URL when non-generic
   if (!visitorCompany) {
@@ -5409,9 +5451,22 @@ function parseBusinessCardTextServer(rawText = '') {
     visitorTitle,
     visitorCompany,
     visitorEmail: emailMatch ? emailMatch[0] : '',
-    visitorPhone: bestPhone ? bestPhone.replace(/\s+/g, ' ').trim() : '',
+    visitorPhone: bestPhone,
     notes: rawText.trim().slice(0, 400),
   };
+}
+
+function scoreOcrExtraction(text = '', confidence = 0) {
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return 0;
+  const parsed = parseBusinessCardTextServer(trimmed);
+  const readableWords = (trimmed.match(/[A-Za-zÇĞİÖŞÜçğıöşü]{3,}/g) || []).length;
+  let score = Number(confidence || 0) * 0.5 + Math.min(readableWords, 18) * 3;
+  if (parsed.visitorEmail) score += 25;
+  if (parsed.visitorPhone) score += 25;
+  if (parsed.visitorName) score += 12;
+  if (parsed.visitorCompany) score += 10;
+  return score;
 }
 
 app.post('/api/admin/ocr-card', requireAuth, apiLimiter, ocrUpload.single('file'), csrfProtection, async (req, res, next) => {
@@ -5431,24 +5486,73 @@ app.post('/api/admin/ocr-card', requireAuth, apiLimiter, ocrUpload.single('file'
       return res.status(400).json({ error: 'Okunacak kartvizit fotoğrafı bulunamadı.' });
     }
 
-    // Auto-orient EXIF rotation, normalize contrast, grayscale & upscale for crisp OCR
-    const processedBuf = await sharp(imgBuffer)
-      .rotate()
-      .resize({ width: 1600, withoutEnlargement: false })
+    const worker = await getSharedOcrWorker();
+    const orientedBuf = await sharp(imgBuffer).rotate().toBuffer();
+    const meta = await sharp(orientedBuf).metadata();
+    const origW = meta.width || 1200;
+    const origH = meta.height || 800;
+
+    // Pass 1: Local adaptive contrast (CLAHE) + 2000px upscale -> handles dark desk borders & flash glare
+    const pass1Buf = await sharp(orientedBuf)
+      .resize({ width: 2000, withoutEnlargement: false, kernel: 'lanczos3' })
       .grayscale()
-      .normalize()
-      .sharpen()
+      .clahe({ width: 48, height: 48, maxSlope: 3 })
+      .sharpen({ sigma: 1.2 })
       .png()
       .toBuffer();
 
-    const worker = await getSharedOcrWorker();
-    const result = await worker.recognize(processedBuf);
-    const extractedText = String(result?.data?.text || '').trim();
+    let bestResult = await worker.recognize(pass1Buf);
+    let bestScore = scoreOcrExtraction(bestResult?.data?.text, bestResult?.data?.confidence);
+
+    // Pass 2: If score is weak (e.g. card is small inside desk/table photo or sparse layout), center-crop + boost contrast
+    if (bestScore < 72) {
+      const cropW = Math.max(200, Math.round(origW * 0.78));
+      const cropH = Math.max(150, Math.round(origH * 0.72));
+      const cropLeft = Math.max(0, Math.round((origW - cropW) / 2));
+      const cropTop = Math.max(0, Math.round((origH - cropH) / 2));
+
+      const pass2Buf = await sharp(orientedBuf)
+        .extract({ left: cropLeft, top: cropTop, width: cropW, height: cropH })
+        .resize({ width: 2000, withoutEnlargement: false, kernel: 'lanczos3' })
+        .grayscale()
+        .linear(1.35, -35)
+        .sharpen({ sigma: 1.4 })
+        .png()
+        .toBuffer();
+
+      const res2 = await worker.recognize(pass2Buf);
+      const score2 = scoreOcrExtraction(res2?.data?.text, res2?.data?.confidence);
+      if (score2 > bestScore) {
+        bestResult = res2;
+        bestScore = score2;
+      }
+    }
+
+    // Pass 3: If photo came in vertical/sideways and text is still sparse, try 90-degree rotation
+    if (bestScore < 45 && origH > origW * 1.1) {
+      const pass3Buf = await sharp(orientedBuf)
+        .rotate(90)
+        .resize({ width: 2000, withoutEnlargement: false, kernel: 'lanczos3' })
+        .grayscale()
+        .clahe({ width: 48, height: 48, maxSlope: 3 })
+        .sharpen({ sigma: 1.2 })
+        .png()
+        .toBuffer();
+      const res3 = await worker.recognize(pass3Buf);
+      const score3 = scoreOcrExtraction(res3?.data?.text, res3?.data?.confidence);
+      if (score3 > bestScore) {
+        bestResult = res3;
+        bestScore = score3;
+      }
+    }
+
+    const extractedText = String(bestResult?.data?.text || '').trim();
     const parsed = parseBusinessCardTextServer(extractedText);
 
     res.json({
       success: true,
       text: extractedText,
+      confidence: Math.round(bestResult?.data?.confidence || 0),
       parsed,
     });
   } catch (err) {

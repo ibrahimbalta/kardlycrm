@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import ReactDOM from 'react-dom';
 import {
   Users, BarChart3, MapPin, Upload, QrCode, Download, Search,
   Check, X, Trash2, Printer, Phone, Mail, Building2, ArrowRight,
   ShieldAlert, RefreshCw, Plus, Edit3, FileSpreadsheet, ExternalLink,
   CheckCircle2, Sparkles, MessageCircle, Eye, UserCheck, Camera, User, ShieldCheck, Calendar, Save,
-  Globe, Share2, FileText
+  Globe, Share2, FileText, ChevronDown, ChevronUp, Zap, Briefcase, Image as ImageIcon
 } from 'lucide-react';
 import { LOCAL_PLATFORMS } from './TurkeyBusinessModules';
 
@@ -524,27 +525,64 @@ export function QuickStatusModal({ card, allCards = [], isOpen, onClose, apiCall
    3b. PAPER CARD TEXT/PHOTO SCANNER -> LEAD CAPTURE MODAL
    ========================================================================== */
 function parseBusinessCardText(rawText = '') {
+  const cleanLineNoise = (l) => String(l || '')
+    .replace(/^[^A-Za-z0-9ÇĞİÖŞÜçğıöşü+(@]+/, '')
+    .replace(/[|_~`^*]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
   const lines = String(rawText || '')
     .split(/\r?\n/)
-    .map((l) => l.replace(/^[^A-Za-z0-9ÇĞİÖŞÜçğıöşü+]+/, '').trim())
-    .filter((l) => l.length >= 2);
+    .map(cleanLineNoise)
+    .filter((l) => {
+      const alphaNum = l.replace(/[^A-Za-z0-9ÇĞİÖŞÜçğıöşü]/g, '');
+      return l.length >= 2 && alphaNum.length >= 2;
+    });
 
-  const emailMatch = rawText.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
-  const phoneMatches = rawText.match(/(?:\+?\d[\d\s\-().]{7,}\d)/g) || [];
-  const bestPhone = phoneMatches.find((p) => p.replace(/\D/g, '').length >= 9) || phoneMatches[0] || '';
-  const urlMatch = rawText.match(/(?:https?:\/\/|www\.)[^\s,;]+/i);
+  const normalizedForContact = lines.join('\n');
+  const emailMatch = normalizedForContact.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  const urlMatch = normalizedForContact.match(/(?:https?:\/\/|www\.)[^\s,;]+/i);
 
-  const isTitleLine = (l) => /\b(müdür|müdürü|direktör|direktörü|uzman|uzmanı|yönetici|kurucu|ortak|ceo|cto|cfo|coo|vp|manager|director|head|engineer|developer|designer|mimar|avukat|doktor|dr\.|danışman|temsilci|koordinatör|başkan|genel)\b/i.test(l);
-  const isCompanyLine = (l) => /\b(a\.?ş\.?|ltd\.?|şti\.?|inc\.?|llc|corp|holding|grup|group|teknoloji|lojistik|inşaat|ajans|bilişim|danışmanlık|mühendislik|sanayi|ticaret)\b/i.test(l);
-  const isAddressLine = (l) => /\b(mah\.?|mahalle|cad\.?|cadde|sok\.?|sokak|no:|kat:|daire|bulvar|bulvarı|ilçe|istanbul|ankara|izmir|bursa|antalya|türkiye)\b/i.test(l) || /\b\d{5}\b/.test(l);
+  const phoneCandidates = [];
+  for (const line of lines) {
+    const isFax = /\b(faks|fax)\b/i.test(line);
+    const cleanedDigitsLine = line.replace(/(\d)[Oo](?=\d)/g, '$10').replace(/(\d)[Il](?=\d)/g, '$11');
+    const matches = cleanedDigitsLine.match(/(?:\+?90\s*)?(?:\(?0?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2}|\+?\d[\d\s\-().]{7,}\d)/g) || [];
+    for (const m of matches) {
+      const digits = m.replace(/\D/g, '');
+      if (digits.length >= 10 && digits.length <= 15) {
+        phoneCandidates.push({
+          value: m.replace(/\s+/g, ' ').trim(),
+          digits,
+          isMobile: /^(90)?0?5\d{9}$/.test(digits),
+          isFax,
+        });
+      }
+    }
+  }
+  const bestPhoneObj =
+    phoneCandidates.find((p) => !p.isFax && p.isMobile) ||
+    phoneCandidates.find((p) => !p.isFax) ||
+    phoneCandidates[0];
+  const bestPhone = bestPhoneObj?.value || '';
+
+  const isTitleLine = (l) => /\b(müdür|müdürü|direktör|direktörü|uzman|uzmanı|yönetici|kurucu|ortak|ceo|cto|cfo|coo|vp|manager|director|head|engineer|developer|designer|mimar|avukat|doktor|dr\.|danışman|temsilci|koordinatör|başkan|genel|yetkili|satış|pazarlama|teknik|sorumlu)\b/i.test(l);
+  const isCompanyLine = (l) => /\b(a\.?ş\.?|ltd\.?|şti\.?|inc\.?|llc|corp|holding|grup|group|teknoloji|lojistik|inşaat|ajans|bilişim|danışmanlık|mühendislik|sanayi|ticaret|güvenlik|sistemleri|kamera|elektrik|elektronik|otomotiv|yapı|mimarlık|sağlık|gıda|tekstil|enerji|medya|turizm|sigorta|gayrimenkul|emlak|hizmetleri)\b/i.test(l);
+  const isAddressLine = (l) => /\b(mah\.?|mahalle|mahallesi|cad\.?|cadde|caddesi|sok\.?|sokak|no:|kat:|daire|bulvar|bulvarı|ilçe|adres|istanbul|ankara|izmir|bursa|antalya|adana|konya|gaziantep|türkiye|turkey)\b/i.test(l) || /\b\d{5}\b/.test(l);
+  const isContactMetaLine = (l) => /^(tel|gsm|cep|mob|mobil|faks|fax|e-?posta|e-?mail|mail|web)\b[:\s]/i.test(l);
+  const isProbablePersonName = (l) => {
+    if (/\d/.test(l) || isCompanyLine(l) || isTitleLine(l) || isAddressLine(l)) return false;
+    const words = l.split(/\s+/).filter(Boolean);
+    return words.length >= 2 && words.length <= 4 && words.every((w) => /^[A-Za-zÇĞİÖŞÜçğıöşü.\-']{2,}$/.test(w));
+  };
 
   const candidateLines = lines.filter((line) => {
-    if (emailMatch && line.includes(emailMatch[0])) return false;
-    if (bestPhone && line.includes(bestPhone.trim())) return false;
-    if (urlMatch && line.includes(urlMatch[0])) return false;
-    if (/^\d[\d\s\-().]+$/.test(line)) return false;
+    if (emailMatch && line.toLowerCase().includes(emailMatch[0].toLowerCase())) return false;
+    if (bestPhone && line.includes(bestPhone)) return false;
+    if (urlMatch && line.toLowerCase().includes(urlMatch[0].toLowerCase())) return false;
+    if (/^\+?\d[\d\s\-().]+$/.test(line)) return false;
     if (/^[A-ZÇĞİÖŞÜ]{1,2}$/.test(line)) return false;
-    if (isAddressLine(line)) return false;
+    if (isAddressLine(line) || isContactMetaLine(line)) return false;
     return true;
   });
 
@@ -552,9 +590,13 @@ function parseBusinessCardText(rawText = '') {
   let visitorCompany = candidateLines.find((l) => l !== visitorTitle && isCompanyLine(l)) || '';
   const remaining = candidateLines.filter((l) => l !== visitorTitle && l !== visitorCompany);
 
-  let visitorName = remaining[0] || '';
-  if (!visitorTitle && remaining[1]) visitorTitle = remaining[1];
-  if (!visitorCompany && remaining[2]) visitorCompany = remaining[2];
+  let visitorName = remaining.find(isProbablePersonName) || remaining.find((l) => l.length >= 4 && !/^[A-ZÇĞİÖŞÜ\s!]{12,}$/.test(l)) || remaining[0] || '';
+  if (!visitorTitle) {
+    visitorTitle = remaining.find((l) => l !== visitorName) || '';
+  }
+  if (!visitorCompany) {
+    visitorCompany = remaining.find((l) => l !== visitorName && l !== visitorTitle) || '';
+  }
 
   if (!visitorCompany) {
     const domainSrc = (emailMatch?.[0]?.split('@')[1] || urlMatch?.[0] || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').split('/')[0];
@@ -572,20 +614,57 @@ function parseBusinessCardText(rawText = '') {
     visitorTitle,
     visitorCompany,
     visitorEmail: emailMatch ? emailMatch[0] : '',
-    visitorPhone: bestPhone ? bestPhone.replace(/\s+/g, ' ').trim() : '',
+    visitorPhone: bestPhone,
     notes: rawText.trim().slice(0, 400),
   };
+}
+
+function optimizeImageFileForOcr(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Görsel okunamadı'));
+    reader.onload = () => {
+      const rawUrl = String(reader.result || '');
+      const img = new window.Image();
+      img.onerror = () => resolve(rawUrl);
+      img.onload = () => {
+        const maxDim = 2200;
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (w <= maxDim && h <= maxDim && file.size <= 1.8 * 1024 * 1024) {
+          resolve(rawUrl);
+          return;
+        }
+        const scale = Math.min(1, maxDim / Math.max(w, h));
+        const targetW = Math.max(1, Math.round(w * scale));
+        const targetH = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        resolve(canvas.toDataURL('image/jpeg', 0.94));
+      };
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 export function CardScannerLeadModal({ isOpen, onClose, cardList = [], defaultSlug = '', onSaved, showAlert, apiCall }) {
   const activeCards = cardList.filter((c) => c.slug && c.status !== 'suspended');
   const [selectedSlug, setSelectedSlug] = useState(defaultSlug || activeCards[0]?.slug || '');
   const [rawText, setRawText] = useState('');
+  const [showRawText, setShowRawText] = useState(false);
   const [previewImg, setPreviewImg] = useState('');
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrStatusMsg, setOcrStatusMsg] = useState('');
+  const [ocrStatusKind, setOcrStatusKind] = useState('info');
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
   const videoRef = React.useRef(null);
+  const guideBoxRef = React.useRef(null);
   const streamRef = React.useRef(null);
   const nativeCameraInputRef = React.useRef(null);
   const galleryInputRef = React.useRef(null);
@@ -606,6 +685,8 @@ export function CardScannerLeadModal({ isOpen, onClose, cardList = [], defaultSl
       });
       streamRef.current = null;
     }
+    setTorchSupported(false);
+    setTorchOn(false);
     setCameraOpen(false);
   }, []);
 
@@ -634,7 +715,8 @@ export function CardScannerLeadModal({ isOpen, onClose, cardList = [], defaultSl
   const runOcrOnImage = async (dataUrl) => {
     if (!dataUrl) return;
     setOcrLoading(true);
-    setOcrStatusMsg('Kartvizit görselinden metin okunuyor (OCR)...');
+    setOcrStatusKind('info');
+    setOcrStatusMsg('Kartvizit okunuyor ve alanlar ayrıştırılıyor...');
     try {
       let res;
       if (apiCall) {
@@ -659,40 +741,56 @@ export function CardScannerLeadModal({ isOpen, onClose, cardList = [], defaultSl
         throw new Error(json.error || 'Fotoğraftan metin okunamadı.');
       }
       const extracted = String(json.text || '').trim();
+      setRawText(extracted);
       if (extracted) {
-        setRawText(extracted);
         const parsed = json.parsed || parseBusinessCardText(extracted);
-        setForm((prev) => ({
-          ...prev,
-          visitorName: parsed.visitorName || prev.visitorName,
-          visitorCompany: parsed.visitorCompany || prev.visitorCompany,
-          visitorTitle: parsed.visitorTitle || prev.visitorTitle,
-          visitorPhone: parsed.visitorPhone || prev.visitorPhone,
-          visitorEmail: parsed.visitorEmail || prev.visitorEmail,
+        setForm({
+          visitorName: parsed.visitorName || '',
+          visitorCompany: parsed.visitorCompany || '',
+          visitorTitle: parsed.visitorTitle || '',
+          visitorPhone: parsed.visitorPhone || '',
+          visitorEmail: parsed.visitorEmail || '',
           notes: parsed.notes || extracted.slice(0, 400),
-        }));
-        setOcrStatusMsg('Fotoğraftaki bilgiler ayıklandı! Gerekirse aşağıdan düzenleyebilirsiniz.');
+        });
+        const hasAnyKeyField = Boolean(parsed.visitorEmail || parsed.visitorPhone || parsed.visitorName);
+        if (hasAnyKeyField) {
+          setOcrStatusKind('success');
+          setOcrStatusMsg('Bilgiler okundu! Aşağıdan kontrol edip kaydedebilirsiniz.');
+        } else {
+          setOcrStatusKind('warn');
+          setOcrStatusMsg('Yazı kısmen okundu. Daha net sonuç için kartı çerçeveye yaklaştırıp HD Kamera ile çekin.');
+          setShowRawText(true);
+        }
       } else {
-        setOcrStatusMsg('Görselde net metin bulunamadı. Daha aydınlık fotoğraf çekin veya metni elle yapıştırın.');
+        setOcrStatusKind('warn');
+        setOcrStatusMsg('Görselde net metin bulunamadı. Daha yakın/aydınlık fotoğraf çekin veya metni yapıştırın.');
+        setShowRawText(true);
       }
     } catch (err) {
+      setOcrStatusKind('warn');
       setOcrStatusMsg(err.message || 'OCR işlemi sırasında hata oluştu.');
     } finally {
       setOcrLoading(false);
     }
   };
 
-  const handlePhotoSelect = (e) => {
+  const handlePhotoSelect = async (e) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      setPreviewImg(dataUrl);
-      runOcrOnImage(dataUrl);
-    };
-    reader.readAsDataURL(file);
     e.target.value = '';
+    if (!file) return;
+    try {
+      const optimizedUrl = await optimizeImageFileForOcr(file);
+      setPreviewImg(optimizedUrl);
+      runOcrOnImage(optimizedUrl);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        setPreviewImg(dataUrl);
+        runOcrOnImage(dataUrl);
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleStartLiveCamera = async () => {
@@ -700,14 +798,28 @@ export function CardScannerLeadModal({ isOpen, onClose, cardList = [], defaultSl
     if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1920, min: 1280 },
+            height: { ideal: 1080, min: 720 },
+          },
           audio: false,
         });
+        const track = stream.getVideoTracks()[0];
+        if (track) {
+          try {
+            const caps = track.getCapabilities ? track.getCapabilities() : {};
+            if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+              await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+            }
+            setTorchSupported(Boolean(caps.torch));
+          } catch {}
+        }
         streamRef.current = stream;
         setCameraOpen(true);
         return;
       } catch (err) {
-        // Permission denied or no webcam available -> fall back to native OS camera / picker
+        // Fallback to native HD camera
       }
     }
     if (nativeCameraInputRef.current) {
@@ -715,15 +827,53 @@ export function CardScannerLeadModal({ isOpen, onClose, cardList = [], defaultSl
     }
   };
 
+  const handleToggleTorch = async () => {
+    const track = streamRef.current?.getVideoTracks?.()[0];
+    if (!track) return;
+    const next = !torchOn;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: next }] });
+      setTorchOn(next);
+    } catch {}
+  };
+
   const handleCaptureSnapshot = () => {
     const video = videoRef.current;
     if (!video || !video.videoWidth || !video.videoHeight) return;
+
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    let sx = 0;
+    let sy = 0;
+    let sw = vw;
+    let sh = vh;
+
+    // Crop exactly to the card alignment guide frame if present
+    const guideEl = guideBoxRef.current;
+    if (guideEl && video.getBoundingClientRect) {
+      const vRect = video.getBoundingClientRect();
+      const gRect = guideEl.getBoundingClientRect();
+      if (vRect.width > 0 && vRect.height > 0 && gRect.width > 0 && gRect.height > 0) {
+        const scale = Math.max(vRect.width / vw, vRect.height / vh);
+        const renderedW = vw * scale;
+        const renderedH = vh * scale;
+        const offsetX = (renderedW - vRect.width) / 2;
+        const offsetY = (renderedH - vRect.height) / 2;
+
+        sx = Math.max(0, Math.round(((gRect.left - vRect.left) + offsetX) / scale));
+        sy = Math.max(0, Math.round(((gRect.top - vRect.top) + offsetY) / scale));
+        sw = Math.min(vw - sx, Math.round(gRect.width / scale));
+        sh = Math.min(vh - sy, Math.round(gRect.height / scale));
+      }
+    }
+
     const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    const upscale = sw < 1400 ? Math.min(2, 1600 / Math.max(1, sw)) : 1;
+    canvas.width = Math.round(sw * upscale);
+    canvas.height = Math.round(sh * upscale);
     const ctx = canvas.getContext('2d');
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
     stopCamera();
     setPreviewImg(dataUrl);
     runOcrOnImage(dataUrl);
@@ -732,6 +882,7 @@ export function CardScannerLeadModal({ isOpen, onClose, cardList = [], defaultSl
   const handleParseText = (textOverride) => {
     const targetText = typeof textOverride === 'string' ? textOverride : rawText;
     if (!targetText.trim()) {
+      setOcrStatusKind('warn');
       setOcrStatusMsg('Önce fotoğraf çekin/yükleyin veya kartvizit metnini yapıştırın.');
       return;
     }
@@ -740,6 +891,7 @@ export function CardScannerLeadModal({ isOpen, onClose, cardList = [], defaultSl
       ...prev,
       ...parsed,
     }));
+    setOcrStatusKind('success');
     setOcrStatusMsg('Metinden alanlar otomatik ayıklandı.');
   };
 
@@ -776,170 +928,290 @@ export function CardScannerLeadModal({ isOpen, onClose, cardList = [], defaultSl
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm">
-      <div className="w-full max-w-xl rounded-3xl bg-card dark:bg-card-dark border border-border dark:border-border-dark shadow-2xl p-5 sm:p-6 max-h-[92vh] overflow-y-auto space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h3 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
-              <Camera className="w-5 h-5 text-action" /> Kağıt Kartvizit Tarayıcı -&gt; Lead
-            </h3>
-            <p className="text-xs text-text-muted mt-0.5">
-              Kartvizitin fotoğrafını çekin veya yükleyin; yazılar OCR ile otomatik okunup forma aktarılsın.
-            </p>
-          </div>
-          <button type="button" onClick={() => { stopCamera(); onClose(); }} className="p-1.5 rounded-full hover:bg-surface dark:hover:bg-surface-dark shrink-0">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Live Camera Viewfinder */}
-        {cameraOpen && (
-          <div className="rounded-2xl overflow-hidden bg-black relative border border-border dark:border-border-dark">
-            <video ref={videoRef} autoPlay playsInline muted className="w-full max-h-64 object-cover" />
-            <div className="p-3 bg-black/80 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={stopCamera}
-                className="px-3.5 py-2 rounded-full bg-white/15 text-white text-xs font-bold"
-              >
-                Kamerayı Kapat
-              </button>
-              <button
-                type="button"
-                onClick={handleCaptureSnapshot}
-                className="px-5 py-2 rounded-full bg-action text-white text-xs font-extrabold flex items-center gap-1.5 shadow-lg"
-              >
-                <Camera className="w-4 h-4" /> Fotoğrafı Çek &amp; Oku
-              </button>
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-[9995] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ocr-scanner-title"
+    >
+      <div className="w-full max-w-lg rounded-t-[28px] sm:rounded-3xl bg-card dark:bg-card-dark border border-border/80 dark:border-white/10 shadow-2xl max-h-[88dvh] sm:max-h-[90vh] flex flex-col overflow-hidden text-text-primary dark:text-text-primary-dark">
+        {/* Sleek Branded Hero Header */}
+        <div className="relative px-5 pt-3 pb-4 bg-gradient-to-r from-[#111633] via-[#1E1B4B] to-[#3B0764] text-white shrink-0">
+          <div className="sm:hidden w-10 h-1 rounded-full bg-white/30 mx-auto mb-2.5" />
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#F43F7A] to-[#7C3AED] flex items-center justify-center shadow-lg shadow-[#F43F7A]/30 shrink-0">
+                <Camera className="w-5 h-5 text-white" />
+              </div>
+              <div className="min-w-0">
+                <h3 id="ocr-scanner-title" className="text-base font-extrabold tracking-tight truncate">
+                  Kartvizit Tarayıcı
+                </h3>
+                <p className="text-[11px] text-white/75 truncate">
+                  Fotoğraf çekin, bilgiler otomatik Lead Havuzuna aktarılsın
+                </p>
+              </div>
             </div>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
-          <div className="space-y-2">
-            <div
-              onClick={() => galleryInputRef.current?.click()}
-              className="flex flex-col items-center justify-center p-3.5 rounded-2xl border-2 border-dashed border-border dark:border-border-dark hover:border-action cursor-pointer text-xs font-bold gap-2 min-h-[124px] relative overflow-hidden"
+            <button
+              type="button"
+              onClick={() => { stopCamera(); onClose(); }}
+              aria-label="Kapat"
+              className="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors shrink-0"
             >
-              {previewImg ? (
-                <img src={previewImg} alt="Kartvizit" className="max-h-28 rounded-xl object-contain" />
-              ) : (
-                <>
-                  <Camera className="w-6 h-6 text-action" />
-                  <span className="text-center">Kartvizit Fotoğrafı Yükle</span>
-                </>
-              )}
-              {ocrLoading && (
-                <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white text-xs font-extrabold gap-1.5">
-                  <RefreshCw className="w-5 h-5 animate-spin" />
-                  <span>Kartvizit Okunuyor...</span>
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleStartLiveCamera}
-                disabled={ocrLoading}
-                className="py-2 px-2.5 rounded-xl bg-gradient-to-r from-[#F43F7A] to-[#7C3AED] text-white text-[11px] font-extrabold flex items-center justify-center gap-1 shadow-sm disabled:opacity-50"
-              >
-                <Camera className="w-3.5 h-3.5" /> Kamera Çek
-              </button>
-              <button
-                type="button"
-                onClick={() => galleryInputRef.current?.click()}
-                disabled={ocrLoading}
-                className="py-2 px-2.5 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-bold flex items-center justify-center gap-1 hover:border-action disabled:opacity-50"
-              >
-                <Upload className="w-3.5 h-3.5" /> Dosya Seç
-              </button>
-            </div>
-            <input ref={nativeCameraInputRef} type="file" accept="image/*" capture="environment" onChange={handlePhotoSelect} className="hidden" />
-            <input ref={galleryInputRef} type="file" accept="image/*" onChange={handlePhotoSelect} className="hidden" />
-          </div>
-
-          <div className="space-y-2">
-            <textarea
-              rows={5}
-              value={rawText}
-              onChange={(e) => setRawText(e.target.value)}
-              onPaste={(e) => {
-                const pasted = e.clipboardData?.getData('text');
-                if (pasted) {
-                  setTimeout(() => handleParseText(pasted), 30);
-                }
-              }}
-              placeholder={'Fotoğraf yüklendiğinde burası otomatik dolar veya metni yapıştırın:\nAhmet Demir\nSatış Müdürü\nDemir Lojistik A.Ş.\n+90 532 111 22 33\nahmet@demir.com'}
-              className="w-full p-2.5 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-xs"
-            />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => handleParseText()}
-                className="flex-1 py-2 rounded-full bg-[#111633] dark:bg-action text-white text-xs font-bold"
-              >
-                Metinden Otomatik Ayıkla
-              </button>
-              {previewImg && !ocrLoading && (
-                <button
-                  type="button"
-                  onClick={() => runOcrOnImage(previewImg)}
-                  title="Fotoğrafı Tekrar Tara (OCR)"
-                  className="px-3 py-2 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-bold"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {ocrStatusMsg && (
-          <div className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${
-            ocrLoading
-              ? 'bg-action/10 text-action'
-              : ocrStatusMsg.includes('hata') || ocrStatusMsg.includes('okunamadı') || ocrStatusMsg.includes('bulunamadı')
-                ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25'
-                : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
-          }`}>
-            {ocrStatusMsg}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-3 pt-2 border-t border-border-subtle dark:border-border-dark">
-          <div>
-            <label className="block text-xs font-bold mb-1">Lead Hangi Çalışan Kartına Atansın?</label>
-            <select
-              value={selectedSlug}
-              onChange={(e) => setSelectedSlug(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-xs font-semibold"
-            >
-              {activeCards.map((c) => (
-                <option key={c.slug} value={c.slug}>{c.name || c.slug} (/{c.slug})</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <input required placeholder="Ad Soyad *" value={form.visitorName} onChange={(e) => setForm((p) => ({ ...p, visitorName: e.target.value }))} className="px-3 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-xs" />
-            <input placeholder="Firma" value={form.visitorCompany} onChange={(e) => setForm((p) => ({ ...p, visitorCompany: e.target.value }))} className="px-3 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-xs" />
-            <input placeholder="Unvan" value={form.visitorTitle} onChange={(e) => setForm((p) => ({ ...p, visitorTitle: e.target.value }))} className="px-3 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-xs" />
-            <input placeholder="Telefon" value={form.visitorPhone} onChange={(e) => setForm((p) => ({ ...p, visitorPhone: e.target.value }))} className="px-3 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-xs" />
-            <input type="email" placeholder="E-posta" value={form.visitorEmail} onChange={(e) => setForm((p) => ({ ...p, visitorEmail: e.target.value }))} className="sm:col-span-2 px-3 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-xs" />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className="px-4 py-2 rounded-full bg-surface dark:bg-surface-dark text-xs font-bold">İptal</button>
-            <button type="submit" disabled={saving} className="px-5 py-2 rounded-full bg-action text-white text-xs font-bold">
-              {saving ? 'Kaydediliyor...' : 'Lead Havuzuna Kaydet'}
+              <X className="w-4 h-4" />
             </button>
           </div>
-        </form>
+        </div>
+
+        {/* Scrollable Content */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          {/* Live Camera Viewfinder with Business Card Guide Frame */}
+          {cameraOpen && (
+            <div className="rounded-2xl overflow-hidden bg-black relative border border-white/15 shadow-xl">
+              <div className="relative w-full aspect-[4/3] bg-black overflow-hidden">
+                <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+                {/* Alignment Overlay */}
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none p-4">
+                  <div
+                    ref={guideBoxRef}
+                    className="w-[88%] max-w-[340px] aspect-[1.6/1] rounded-2xl border-2 border-[#F43F7A] shadow-[0_0_0_9999px_rgba(0,0,0,0.52)] relative"
+                  >
+                    <span className="absolute -top-1 -left-1 w-4 h-4 border-t-4 border-l-4 border-white rounded-tl-md" />
+                    <span className="absolute -top-1 -right-1 w-4 h-4 border-t-4 border-r-4 border-white rounded-tr-md" />
+                    <span className="absolute -bottom-1 -left-1 w-4 h-4 border-b-4 border-l-4 border-white rounded-bl-md" />
+                    <span className="absolute -bottom-1 -right-1 w-4 h-4 border-b-4 border-r-4 border-white rounded-br-md" />
+                  </div>
+                  <span className="mt-2.5 px-3 py-1 rounded-full bg-black/70 text-[11px] font-bold text-white backdrop-blur-sm">
+                    Kartviziti çerçeveye yaklaştırıp sığdırın
+                  </span>
+                </div>
+                {torchSupported && (
+                  <button
+                    type="button"
+                    onClick={handleToggleTorch}
+                    className={`absolute top-3 right-3 px-2.5 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1 backdrop-blur-md transition-colors ${
+                      torchOn ? 'bg-amber-400 text-slate-950' : 'bg-black/55 text-white border border-white/20'
+                    }`}
+                  >
+                    <Zap className="w-3.5 h-3.5" /> {torchOn ? 'Flaş Açık' : 'Flaş'}
+                  </button>
+                )}
+              </div>
+              <div className="p-3 bg-slate-950 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={stopCamera}
+                  className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold"
+                >
+                  Kapat
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCaptureSnapshot}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#F43F7A] to-[#7C3AED] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-lg"
+                >
+                  <Camera className="w-4 h-4" /> Çerçeveyi Çek &amp; Oku
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Compact Card Preview & 3 Capture Triggers */}
+          {!cameraOpen && (
+            <div className="space-y-2.5">
+              {previewImg ? (
+                <div className="relative rounded-2xl overflow-hidden bg-slate-950/90 border border-border dark:border-white/10 aspect-[1.85/1] flex items-center justify-center group">
+                  <img src={previewImg} alt="Kartvizit önizleme" className="w-full h-full object-contain" />
+                  {!ocrLoading && (
+                    <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => runOcrOnImage(previewImg)}
+                        className="px-2.5 py-1.5 rounded-full bg-black/70 hover:bg-black/85 backdrop-blur-md text-white text-[11px] font-bold flex items-center gap-1 border border-white/15"
+                      >
+                        <RefreshCw className="w-3 h-3" /> Tekrar Oku
+                      </button>
+                    </div>
+                  )}
+                  {ocrLoading && (
+                    <div className="absolute inset-0 bg-slate-950/75 backdrop-blur-sm flex flex-col items-center justify-center text-white text-xs font-extrabold gap-2">
+                      <RefreshCw className="w-6 h-6 animate-spin text-[#F43F7A]" />
+                      <span>Kartvizit okunuyor...</span>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div
+                  onClick={() => nativeCameraInputRef.current?.click()}
+                  className="rounded-2xl border border-dashed border-[#F43F7A]/40 bg-gradient-to-br from-[#F43F7A]/[0.04] to-[#7C3AED]/[0.05] hover:border-[#F43F7A] transition-colors p-4 flex items-center gap-3.5 cursor-pointer"
+                >
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#F43F7A]/15 to-[#7C3AED]/15 text-[#F43F7A] flex items-center justify-center shrink-0">
+                    <Camera className="w-6 h-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-text-primary dark:text-white">
+                      En net sonuç için kartviziti yakından çekin
+                    </div>
+                    <p className="text-[11px] text-text-muted mt-0.5 leading-snug">
+                      Aydınlık ortamda telefonun kendi otofokus kamerası (HD) yazıları çok daha net okur.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => nativeCameraInputRef.current?.click()}
+                  disabled={ocrLoading}
+                  className="py-2.5 px-2 rounded-xl bg-gradient-to-r from-[#F43F7A] to-[#7C3AED] text-white text-[11px] font-extrabold flex items-center justify-center gap-1.5 shadow-md shadow-[#F43F7A]/20 active:scale-[0.98] disabled:opacity-50"
+                >
+                  <Camera className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">HD Kamera</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStartLiveCamera}
+                  disabled={ocrLoading}
+                  className="py-2.5 px-2 rounded-xl bg-surface dark:bg-white/[0.06] border border-border dark:border-white/10 text-[11px] font-bold flex items-center justify-center gap-1.5 hover:border-action disabled:opacity-50"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#7C3AED] shrink-0" />
+                  <span className="truncate">Çerçeveli</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => galleryInputRef.current?.click()}
+                  disabled={ocrLoading}
+                  className="py-2.5 px-2 rounded-xl bg-surface dark:bg-white/[0.06] border border-border dark:border-white/10 text-[11px] font-bold flex items-center justify-center gap-1.5 hover:border-action disabled:opacity-50"
+                >
+                  <ImageIcon className="w-3.5 h-3.5 text-text-muted shrink-0" />
+                  <span className="truncate">Galeri</span>
+                </button>
+              </div>
+              <input ref={nativeCameraInputRef} type="file" accept="image/*" capture="environment" onChange={handlePhotoSelect} className="hidden" />
+              <input ref={galleryInputRef} type="file" accept="image/*" onChange={handlePhotoSelect} className="hidden" />
+            </div>
+          )}
+
+          {ocrStatusMsg && (
+            <div className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 ${
+              ocrLoading || ocrStatusKind === 'info'
+                ? 'bg-action/10 text-action border border-action/20'
+                : ocrStatusKind === 'warn'
+                  ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25'
+                  : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
+            }`}>
+              {ocrLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" /> : ocrStatusKind === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <Sparkles className="w-3.5 h-3.5 shrink-0" />}
+              <span>{ocrStatusMsg}</span>
+            </div>
+          )}
+
+          {/* Collapsible Raw OCR Text Inspector / Paste Box */}
+          <div className="rounded-2xl border border-border dark:border-white/10 bg-surface/60 dark:bg-white/[0.03] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowRawText((v) => !v)}
+              className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-bold text-text-secondary dark:text-slate-300 hover:bg-surface dark:hover:bg-white/[0.04]"
+            >
+              <span className="flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-action" />
+                Ham Metni Gör / Metin Yapıştır
+              </span>
+              {showRawText ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </button>
+            {showRawText && (
+              <div className="px-3.5 pb-3 pt-1 space-y-2 border-t border-border/60 dark:border-white/10">
+                <textarea
+                  rows={4}
+                  value={rawText}
+                  onChange={(e) => setRawText(e.target.value)}
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData?.getData('text');
+                    if (pasted) setTimeout(() => handleParseText(pasted), 30);
+                  }}
+                  placeholder={'Kartvizit metnini buraya yapıştırabilir veya düzenleyebilirsiniz:\nAhmet Demir\nSatış Müdürü\nDemir Lojistik A.Ş.\n+90 532 111 22 33\nahmet@demir.com'}
+                  className="w-full p-2.5 rounded-xl bg-card dark:bg-[#0B0E22] border border-border dark:border-white/10 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleParseText()}
+                  className="w-full py-2 rounded-xl bg-[#111633] dark:bg-action text-white text-xs font-bold"
+                >
+                  Metinden Formu Doldur
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Clean Structured Lead Form */}
+          <form id="ocr-lead-form" onSubmit={handleSubmit} className="space-y-3 pt-1">
+            <div>
+              <label className="block text-[11px] font-bold text-text-muted uppercase tracking-wider mb-1">
+                Lead Hangi Çalışan Kartına Atansın?
+              </label>
+              <select
+                value={selectedSlug}
+                onChange={(e) => setSelectedSlug(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-white/10 text-xs font-bold"
+              >
+                {activeCards.map((c) => (
+                  <option key={c.slug} value={c.slug}>{c.name || c.slug} (/{c.slug})</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="relative">
+                <User className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input required placeholder="Ad Soyad *" value={form.visitorName} onChange={(e) => setForm((p) => ({ ...p, visitorName: e.target.value }))} className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-white/10 text-xs" />
+              </div>
+              <div className="relative">
+                <Building2 className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input placeholder="Firma" value={form.visitorCompany} onChange={(e) => setForm((p) => ({ ...p, visitorCompany: e.target.value }))} className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-white/10 text-xs" />
+              </div>
+              <div className="relative">
+                <Briefcase className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input placeholder="Unvan" value={form.visitorTitle} onChange={(e) => setForm((p) => ({ ...p, visitorTitle: e.target.value }))} className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-white/10 text-xs" />
+              </div>
+              <div className="relative">
+                <Phone className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input placeholder="Telefon" value={form.visitorPhone} onChange={(e) => setForm((p) => ({ ...p, visitorPhone: e.target.value }))} className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-white/10 text-xs" />
+              </div>
+              <div className="relative sm:col-span-2">
+                <Mail className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input type="email" placeholder="E-posta" value={form.visitorEmail} onChange={(e) => setForm((p) => ({ ...p, visitorEmail: e.target.value }))} className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-white/10 text-xs" />
+              </div>
+            </div>
+          </form>
+        </div>
+
+        {/* Sticky Footer Actions */}
+        <div className="px-4 sm:px-5 py-3 bg-surface/90 dark:bg-white/[0.03] border-t border-border/70 dark:border-white/10 flex items-center justify-end gap-2 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <button
+            type="button"
+            onClick={() => { stopCamera(); onClose(); }}
+            className="px-4 py-2.5 rounded-xl bg-card dark:bg-white/10 border border-border dark:border-white/10 text-xs font-bold"
+          >
+            İptal
+          </button>
+          <button
+            type="submit"
+            form="ocr-lead-form"
+            disabled={saving}
+            className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#F43F7A] to-[#7C3AED] text-white text-xs font-extrabold shadow-lg shadow-[#F43F7A]/20 disabled:opacity-60"
+          >
+            {saving ? 'Kaydediliyor...' : 'Lead Havuzuna Kaydet'}
+          </button>
+        </div>
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return ReactDOM.createPortal(modalContent, document.body);
+  }
+  return modalContent;
 }
 
 /* ==========================================================================
