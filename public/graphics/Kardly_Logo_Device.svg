@@ -8,5 +8,5 @@
   </defs>
   <rect width="512" height="512" rx="128" fill="url(#kardlyIconGrad)"/>
   <rect x="132" y="132" width="248" height="248" rx="48" stroke="#FFFFFF" stroke-width="34"/>
-  <path d="M198 220H314M256 220V326" stroke="#FFFFFF" stroke-width="34" stroke-linecap="round"/>
+  <path d="M210 198V314M302 198L214 262M242 242L304 314" stroke="#FFFFFF" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

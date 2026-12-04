@@ -4766,17 +4766,17 @@ app.get('/icons/:slug.svg', publicReadLimiter, [
     // Query settings for theme_colors from the card's ACTUAL organization
     const orgId = row.organisation_id;
     
+    const renderThemedDeviceIconSvg = (fillHex) => `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" role="img" aria-label="Kardly.site">
+  <rect width="512" height="512" rx="128" fill="${fillHex}"/>
+  <rect x="132" y="132" width="248" height="248" rx="48" stroke="#FFFFFF" stroke-width="34"/>
+  <path d="M210 198V314M302 198L214 262M242 242L304 314" stroke="#FFFFFF" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
+
     // Handle case where organisation_id might be null
     if (!orgId) {
       const fillColor = getThemeColorHex(themeColor);
-      const svgPath = "M356.35,66.77h-59.65v-27.16c0-21.79-17.83-39.62-39.62-39.62H6.6C2.96,0,0,2.96,0,6.6v130.94c0,21.79,17.83,39.62,39.62,39.62h35.71c3.08,0,5.57-2.49,5.57-5.57v-78.41c0-14.59,11.82-26.41,26.41-26.41h16.52c3.65,0,6.6,2.96,6.6,6.6v8.49c0,3.65-2.96,6.6-6.6,6.6h-9.13c-3.65,0-6.6,2.96-6.6,6.6v76.53c0,3.08,2.49,5.57,5.57,5.57h143.42c21.79,0,39.62-17.83,39.62-39.62v-44.37h59.65c7.26,0,13.21,5.94,13.21,13.21v127.63c0,7.26-5.94,13.21-13.21,13.21H121.01c-7.26,0-13.21-5.94-13.21-13.21v-6.83c0-3.65-2.96-6.6-6.6-6.6h-13.21c-3.65,0-6.6,2.96-6.6,6.6v6.83c0,21.79,17.83,39.62,39.62,39.62h235.34c21.79,0,39.62-17.83,39.62-39.62v-127.63c0-21.79-17.83-39.62-39.62-39.62Z";
-      const svg = `<?xml version="1.0" encoding="UTF-8"?>
-<svg id="Layer_2" data-name="Layer 2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 395.96 273.63">
-  <g id="Layer_1-2" data-name="Layer 1">
-    <path fill="${fillColor}" d="${svgPath}"/>
-  </g>
-</svg>`;
-      return res.type('image/svg+xml').send(svg);
+      return res.type('image/svg+xml').send(renderThemedDeviceIconSvg(fillColor));
     }
     
     db.get(`
@@ -4808,18 +4808,7 @@ app.get('/icons/:slug.svg', publicReadLimiter, [
       }
 
 
-      // SVG path from Swiish_Logo_Device.svg (extracted from the actual file)
-      // viewBox: 0 0 395.96 273.63
-      const svgPath = "M356.35,66.77h-59.65v-27.16c0-21.79-17.83-39.62-39.62-39.62H6.6C2.96,0,0,2.96,0,6.6v130.94c0,21.79,17.83,39.62,39.62,39.62h35.71c3.08,0,5.57-2.49,5.57-5.57v-78.41c0-14.59,11.82-26.41,26.41-26.41h16.52c3.65,0,6.6,2.96,6.6,6.6v8.49c0,3.65-2.96,6.6-6.6,6.6h-9.13c-3.65,0-6.6,2.96-6.6,6.6v76.53c0,3.08,2.49,5.57,5.57,5.57h143.42c21.79,0,39.62-17.83,39.62-39.62v-44.37h59.65c7.26,0,13.21,5.94,13.21,13.21v127.63c0,7.26-5.94,13.21-13.21,13.21H121.01c-7.26,0-13.21-5.94-13.21-13.21v-6.83c0-3.65-2.96-6.6-6.6-6.6h-13.21c-3.65,0-6.6,2.96-6.6,6.6v6.83c0,21.79,17.83,39.62,39.62,39.62h235.34c21.79,0,39.62-17.83,39.62-39.62v-127.63c0-21.79-17.83-39.62-39.62-39.62Z";
-
-      const svg = `<?xml version="1.0" encoding="UTF-8"?>
-<svg id="Layer_2" data-name="Layer 2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 395.96 273.63">
-  <g id="Layer_1-2" data-name="Layer 1">
-    <path fill="${fillColor}" d="${svgPath}"/>
-  </g>
-</svg>`;
-
-      res.type('image/svg+xml').send(svg);
+      res.type('image/svg+xml').send(renderThemedDeviceIconSvg(fillColor));
     });
   });
 });

@@ -1,7 +1,7 @@
 /* global self, caches, fetch */
 
 // Bump when the cached shell format changes so installed workers pick up the new version.
-const CACHE_NAME = 'kardly-app-shell-v1';
+const CACHE_NAME = 'kardly-app-shell-v2';
 // Cache the server-rendered '/' response rather than the raw /index.html build file: the server
 // adds a per-request CSP nonce header and matching nonces to the inline scripts, so the cached
 // body and CSP header must come from the same response.
