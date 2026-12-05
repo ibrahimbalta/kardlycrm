@@ -4756,7 +4756,7 @@ async function serveDynamicCardManifest({ orgSlug, identifierParam, res, next })
         ? `${cardName} — ${cardTitle}${cardCompany ? ` (${cardCompany})` : ''}`
         : `${cardName} — Dijital Kartvizit`,
       start_url: startUrl,
-      scope: '/',
+      scope: startUrl,
       icons: [
         { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
         { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
@@ -4766,7 +4766,8 @@ async function serveDynamicCardManifest({ orgSlug, identifierParam, res, next })
     };
 
     res.set('Cache-Control', 'no-cache');
-    res.json(manifest);
+    res.type('application/manifest+json; charset=utf-8');
+    res.send(JSON.stringify(manifest));
   });
 }
 

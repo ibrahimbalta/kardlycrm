@@ -1,7 +1,7 @@
 /* global self, caches, fetch */
 
 // Bump when the cached shell format changes so installed workers pick up the new version.
-const CACHE_NAME = 'kardly-app-shell-v2';
+const CACHE_NAME = 'kardly-app-shell-v3';
 // Cache the server-rendered '/' response rather than the raw /index.html build file: the server
 // adds a per-request CSP nonce header and matching nonces to the inline scripts, so the cached
 // body and CSP header must come from the same response.
@@ -9,21 +9,25 @@ const APP_SHELL = ['/'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(APP_SHELL);
-    })
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(APP_SHELL))
+      .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) =>
-      Promise.all(
-        cacheNames
-          .filter((name) => name !== CACHE_NAME)
-          .map((name) => caches.delete(name))
+    caches
+      .keys()
+      .then((cacheNames) =>
+        Promise.all(
+          cacheNames
+            .filter((name) => name !== CACHE_NAME)
+            .map((name) => caches.delete(name))
+        )
       )
-    )
+      .then(() => self.clients.claim())
   );
 });
 

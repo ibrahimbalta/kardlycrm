@@ -1,14 +1,30 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Share, PlusSquare, Smartphone, Sparkles, WifiOff, X, CheckCircle2 } from 'lucide-react';
+import { Download, Share, PlusSquare, Smartphone, Sparkles, WifiOff, X, CheckCircle2, ExternalLink } from 'lucide-react';
 
 const DISMISS_KEY = 'kardly_pwa_dismissed_at';
-const INSTALLED_KEY = 'kardly_pwa_installed';
+const INSTALLED_KEY_PREFIX = 'kardly_pwa_installed:';
 const DISMISS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
+function getInstalledKey() {
+  if (typeof window === 'undefined') return `${INSTALLED_KEY_PREFIX}/`;
+  return `${INSTALLED_KEY_PREFIX}${window.location.pathname || '/'}`;
+}
 
 function detectIsIos() {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
   return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+function detectIsAndroid() {
+  if (typeof navigator === 'undefined') return false;
+  return /Android/i.test(navigator.userAgent || '');
+}
+
+function detectIsInAppBrowser() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /FBAN|FBAV|Instagram|WhatsApp|LinkedInApp|Line|; wv\)/i.test(ua);
 }
 
 function detectIsMobileViewport() {
@@ -30,10 +46,39 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
   const [isOpen, setIsOpen] = useState(false);
   const [showManualHint, setShowManualHint] = useState(false);
   const [installSuccess, setInstallSuccess] = useState(false);
+  const [offlineDownloaded, setOfflineDownloaded] = useState(false);
   const [cardContext, setCardContext] = useState(() => (typeof window !== 'undefined' ? window.__kardlyCardPwaContext || null : null));
+  const [livePrompt, setLivePrompt] = useState(() => (typeof window !== 'undefined' ? window.__kardlyDeferredPrompt || null : null));
   const [urlCopied, setUrlCopied] = useState(false);
   const isIos = detectIsIos();
-  const activePrompt = deferredPrompt || (typeof window !== 'undefined' ? window.__kardlyDeferredPrompt : null);
+  const isAndroid = detectIsAndroid();
+  const isInApp = detectIsInAppBrowser();
+  const activePrompt = deferredPrompt || livePrompt || (typeof window !== 'undefined' ? window.__kardlyDeferredPrompt : null);
+
+  useEffect(() => {
+    const syncPrompt = (e) => {
+      if (e && typeof e.preventDefault === 'function' && e.type === 'beforeinstallprompt') {
+        e.preventDefault();
+        if (typeof window !== 'undefined') window.__kardlyDeferredPrompt = e;
+        setLivePrompt(e);
+      } else if (typeof window !== 'undefined') {
+        setLivePrompt(window.__kardlyDeferredPrompt || null);
+      }
+    };
+    const handleAppInstalled = () => {
+      if (typeof window !== 'undefined') window.__kardlyDeferredPrompt = null;
+      setLivePrompt(null);
+      try { localStorage.setItem(getInstalledKey(), '1'); } catch {}
+    };
+    window.addEventListener('beforeinstallprompt', syncPrompt);
+    window.addEventListener('kardly-install-prompt-ready', syncPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', syncPrompt);
+      window.removeEventListener('kardly-install-prompt-ready', syncPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
 
   useEffect(() => {
     const handleContextChange = (e) => {
@@ -52,7 +97,11 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
       } else if (typeof window !== 'undefined' && window.__kardlyCardPwaContext) {
         setCardContext(window.__kardlyCardPwaContext);
       }
+      if (typeof window !== 'undefined' && window.__kardlyDeferredPrompt) {
+        setLivePrompt(window.__kardlyDeferredPrompt);
+      }
       setShowManualHint(false);
+      setOfflineDownloaded(false);
       setUrlCopied(false);
       setIsOpen(true);
     };
@@ -60,7 +109,7 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
 
     let timer = null;
     try {
-      const wasInstalled = localStorage.getItem(INSTALLED_KEY) === '1';
+      const wasInstalled = localStorage.getItem(getInstalledKey()) === '1';
       const dismissedAt = Number(localStorage.getItem(DISMISS_KEY) || 0);
       const recentlyDismissed = dismissedAt > 0 && Date.now() - dismissedAt < DISMISS_COOLDOWN_MS;
 
@@ -89,15 +138,42 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
     setIsOpen(false);
   };
 
+  const handleOpenInChrome = () => {
+    if (typeof window === 'undefined') return;
+    const hostPath = `${window.location.host}${window.location.pathname}${window.location.search}`;
+    window.location.href = `intent://${hostPath}#Intent;scheme=https;package=com.android.chrome;end`;
+  };
+
+  const handleDownloadOfflineShortcut = () => {
+    if (typeof window === 'undefined') return;
+    const cardUrl = window.location.href;
+    const safeName = (cardContext?.cardName || 'Kardly.site Dijital Kartvizit').replace(/[<>&"]/g, '');
+    const safeTitle = [cardContext?.cardTitle, cardContext?.cardCompany].filter(Boolean).join(' • ').replace(/[<>&"]/g, '');
+    const htmlContent = `<!doctype html><html lang="tr"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${safeName}</title><meta http-equiv="refresh" content="0;url=${cardUrl}"/><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif;background:#0B1021;color:#fff;padding:24px;text-align:center}.card{max-width:380px;width:100%;padding:28px;border-radius:24px;background:#141A33;border:1px solid rgba(255,255,255,.12)}.btn{display:inline-block;margin-top:18px;padding:12px 24px;border-radius:999px;background:#F43F7A;color:#fff;font-weight:700;text-decoration:none}</style></head><body><div class="card"><h2 style="margin:0 0 6px">${safeName}</h2><p style="margin:0;color:#CBD5E1;font-size:14px">${safeTitle || 'Dijital Kartvizit'}</p><a class="btn" href="${cardUrl}">Kartviziti Aç</a></div></body></html>`;
+    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const slugPart = (window.location.pathname || 'kartvizit').replace(/[^a-zA-Z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'kartvizit';
+    a.href = url;
+    a.download = `${slugPart}-kartvizit.html`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    setOfflineDownloaded(true);
+  };
+
   const handleInstallClick = async () => {
-    const promptToUse = deferredPrompt || (typeof window !== 'undefined' ? window.__kardlyDeferredPrompt : null);
+    let promptToUse = deferredPrompt || livePrompt || (typeof window !== 'undefined' ? window.__kardlyDeferredPrompt : null);
+    if (!promptToUse && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      promptToUse = deferredPrompt || livePrompt || (typeof window !== 'undefined' ? window.__kardlyDeferredPrompt : null);
+    }
     if (promptToUse) {
       try {
         await promptToUse.prompt();
         const choice = await promptToUse.userChoice;
         if (choice?.outcome === 'accepted') {
           try {
-            localStorage.setItem(INSTALLED_KEY, '1');
+            localStorage.setItem(getInstalledKey(), '1');
           } catch {}
           setInstallSuccess(true);
           setTimeout(() => setIsOpen(false), 1200);
@@ -106,8 +182,13 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
         setShowManualHint(true);
       } finally {
         if (typeof window !== 'undefined') window.__kardlyDeferredPrompt = null;
+        setLivePrompt(null);
         if (clearDeferredPrompt) clearDeferredPrompt();
       }
+      return;
+    }
+    if (isInApp && isAndroid) {
+      handleOpenInChrome();
       return;
     }
     setShowManualHint(true);
@@ -199,6 +280,11 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
               <div className="font-extrabold text-text-primary dark:text-text-primary-dark">
                 iPhone / iPad (Safari) Kurulum Adımları:
               </div>
+              {isInApp && (
+                <div className="text-amber-600 dark:text-amber-400 font-bold">
+                  Uygulama içi tarayıcıdasınız — önce sağ üst/alt menüden &quot;Safari’de Aç&quot; seçin.
+                </div>
+              )}
               <div className="flex items-center gap-2 text-text-secondary dark:text-text-secondary-dark">
                 <Share className="w-4 h-4 text-[#0284C7] shrink-0" />
                 <span>1. Alttaki <strong>Paylaş</strong> simgesine dokunun</span>
@@ -211,23 +297,43 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
           ) : null}
 
           {showManualHint && !isIos && (
-            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-text-secondary dark:text-text-secondary-dark leading-relaxed space-y-2">
+            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-text-secondary dark:text-text-secondary-dark leading-relaxed space-y-2.5">
               <div>
-                Tarayıcınız doğrudan kurulum penceresi açmadıysa sağ üst menüden (<strong>⋮</strong>) <strong>&quot;Uygulamayı Yükle&quot;</strong> veya <strong>&quot;Ana Ekrana Ekle&quot;</strong> seçeneğine dokunun.
+                Tarayıcınız doğrudan kurulum penceresi açmadıysa sağ üst menüden (<strong>⋮</strong>) veya adres çubuğundaki <strong>Yükle</strong> simgesinden <strong>&quot;Uygulamayı Yükle / Ana Ekrana Ekle&quot;</strong> seçeneğine dokunun.
               </div>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(window.location.href);
-                    setUrlCopied(true);
-                    setTimeout(() => setUrlCopied(false), 2000);
-                  } catch {}
-                }}
-                className="text-[11px] font-bold text-[#F43F7A] underline"
-              >
-                {urlCopied ? 'Kart linki kopyalandı!' : 'Chrome / Safari’de açmak için linki kopyala'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {isAndroid && (
+                  <button
+                    type="button"
+                    onClick={handleOpenInChrome}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#111633] text-white text-[11px] font-bold"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    <span>Chrome’da Aç</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleDownloadOfflineShortcut}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-action text-white text-[11px] font-bold"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>{offlineDownloaded ? 'İndirildi!' : 'Kısayol Dosyası İndir (.html)'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(window.location.href);
+                      setUrlCopied(true);
+                      setTimeout(() => setUrlCopied(false), 2000);
+                    } catch {}
+                  }}
+                  className="text-[11px] font-bold text-[#F43F7A] underline"
+                >
+                  {urlCopied ? 'Kart linki kopyalandı!' : 'Linki kopyala'}
+                </button>
+              </div>
             </div>
           )}
 
@@ -239,8 +345,12 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
                 onClick={handleInstallClick}
                 className="flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-[#F43F7A] to-[#7C3AED] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#F43F7A]/25 active:scale-[0.98] transition-all"
               >
-                <Download className="w-4 h-4" />
-                <span>{activePrompt ? 'Uygulamayı Telefona Kur (WebAPK)' : 'Ana Ekrana / Uygulama Olarak Ekle'}</span>
+                {isInApp && isAndroid && !activePrompt ? <ExternalLink className="w-4 h-4" /> : <Download className="w-4 h-4" />}
+                <span>
+                  {activePrompt
+                    ? 'Uygulamayı Telefona Kur (WebAPK)'
+                    : (isInApp && isAndroid ? 'Chrome’da Aç & Kur' : 'Uygulamayı Kur / İndir')}
+                </span>
               </button>
             ) : (
               <button
