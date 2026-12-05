@@ -4,8 +4,8 @@ import {
   Users, BarChart3, MapPin, Upload, QrCode, Download, Search,
   Check, X, Trash2, Printer, Phone, Mail, Building2, ArrowRight,
   ShieldAlert, RefreshCw, Plus, Edit3, FileSpreadsheet, ExternalLink,
-  CheckCircle2, Sparkles, MessageCircle, Eye, UserCheck, Camera, User, ShieldCheck, Calendar, Save,
-  Globe, Share2, FileText, ChevronDown, ChevronUp, Zap, Briefcase, Image as ImageIcon
+  CheckCircle2, Sparkles, MessageCircle, Eye, EyeOff, UserCheck, Camera, User, ShieldCheck, Calendar, Save,
+  Globe, Share2, FileText, ChevronDown, ChevronUp, Zap, Briefcase, Image as ImageIcon, Lock, Key
 } from 'lucide-react';
 import { LOCAL_PLATFORMS } from './TurkeyBusinessModules';
 
@@ -2759,5 +2759,789 @@ export function TeamDirectoryView({ orgSlug, onNavigate }) {
       )}
     </div>
   );
+}
+
+/* ==========================================================================
+   6. UNIFIED CREATE CARD + EMPLOYEE LOGIN / INVITE WIZARD MODAL
+   ========================================================================== */
+function slugifyTurkishClient(str = '') {
+  const map = { ç: 'c', ğ: 'g', ı: 'i', İ: 'i', ö: 'o', ş: 's', ü: 'u', Ç: 'c', Ğ: 'g', Ö: 'o', Ş: 's', Ü: 'u' };
+  return String(str || '')
+    .replace(/[çğıİöşüÇĞÖŞÜ]/g, (m) => map[m] || m)
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .substring(0, 45);
+}
+
+function generateTempPassword() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#';
+  let out = '';
+  for (let i = 0; i < 10; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+export function CreateCardWizardModal({
+  isOpen,
+  onClose,
+  apiCall,
+  orgSlug = '',
+  orgName = '',
+  branches = [],
+  orgUsers = [],
+  currentUserId,
+  defaultBranchId = '',
+  defaultTemplateFn,
+  cardList = [],
+  onCreated,
+  showAlert,
+}) {
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [title, setTitle] = useState('');
+  const [slug, setSlug] = useState('');
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [branchId, setBranchId] = useState(defaultBranchId || '');
+  const [accountMode, setAccountMode] = useState('invite'); // 'invite' | 'create_user' | 'existing'
+  const [empEmail, setEmpEmail] = useState('');
+  const [empPassword, setEmpPassword] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [selectedUserId, setSelectedUserId] = useState(currentUserId || '');
+  const [submitting, setSubmitting] = useState(false);
+  const [errMsg, setErrMsg] = useState('');
+  const [resultState, setResultState] = useState(null);
+  const [copiedKey, setCopiedKey] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      setFirstName('');
+      setLastName('');
+      setTitle('');
+      setSlug('');
+      setSlugTouched(false);
+      setBranchId(defaultBranchId ? String(defaultBranchId) : '');
+      setAccountMode('invite');
+      setEmpEmail('');
+      setEmpPassword('');
+      setShowPass(false);
+      setSelectedUserId(currentUserId || orgUsers[0]?.userId || '');
+      setSubmitting(false);
+      setErrMsg('');
+      setResultState(null);
+      setCopiedKey('');
+    }
+  }, [isOpen, defaultBranchId, currentUserId, orgUsers]);
+
+  if (!isOpen) return null;
+
+  const handleNameChange = (nextFirst, nextLast) => {
+    setFirstName(nextFirst);
+    setLastName(nextLast);
+    if (!slugTouched) {
+      setSlug(slugifyTurkishClient(`${nextFirst} ${nextLast}`));
+    }
+  };
+
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://kardly.site';
+  const cleanSlug = slug.toLowerCase().trim().replace(/[^a-z0-9-]/g, '');
+  const previewUrl = `${origin}/${orgSlug || 'firma'}/${cleanSlug || 'ahmet-yilmaz'}`;
+
+  const copyText = (val, key) => {
+    try {
+      navigator.clipboard.writeText(val);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(''), 1800);
+    } catch {}
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setErrMsg('');
+    if (!cleanSlug) {
+      setErrMsg('Lütfen geçerli bir kartvizit URL uzantısı girin (örn. asya-ak).');
+      return;
+    }
+    if (/^[a-z0-9]{7}$/.test(cleanSlug)) {
+      setErrMsg('URL uzantısı tam 7 harf/rakamdan oluşamaz; lütfen tire (-) ekleyin (örn. ahmet-y).');
+      return;
+    }
+    if (cardList.some((c) => c.slug === cleanSlug)) {
+      setErrMsg(`"${cleanSlug}" uzantılı bir kartvizit zaten mevcut. Lütfen başka bir URL belirleyin.`);
+      return;
+    }
+
+    const emailTrim = empEmail.trim().toLowerCase();
+    if (accountMode === 'invite' || accountMode === 'create_user') {
+      if (!emailTrim || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) {
+        setErrMsg('Lütfen çalışan için geçerli bir e-posta adresi girin.');
+        return;
+      }
+    }
+    if (accountMode === 'create_user' && empPassword.length < 8) {
+      setErrMsg('Şifre en az 8 karakter olmalıdır.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const tpl = typeof defaultTemplateFn === 'function' ? defaultTemplateFn() : { personal: {}, contact: {}, social: {}, links: [] };
+      const cardBody = {
+        ...tpl,
+        personal: {
+          ...(tpl.personal || {}),
+          firstName: firstName.trim() || cleanSlug,
+          lastName: lastName.trim(),
+          title: title.trim() || tpl.personal?.title || '',
+          company: orgName || tpl.personal?.company || '',
+        },
+        contact: {
+          ...(tpl.contact || {}),
+          email: emailTrim || tpl.contact?.email || '',
+        },
+        branchId: branchId ? parseInt(branchId, 10) : null,
+      };
+
+      if (accountMode === 'create_user') {
+        const uRes = await apiCall('/api/admin/users', {
+          method: 'POST',
+          body: JSON.stringify({ email: emailTrim, password: empPassword, role: 'member' }),
+        });
+        const uJson = await uRes.json().catch(() => ({}));
+        if (!uRes.ok) {
+          throw new Error(uJson.error || 'Kullanıcı hesabı oluşturulamadı.');
+        }
+
+        const cRes = await apiCall(`/api/cards/${cleanSlug}`, {
+          method: 'POST',
+          body: JSON.stringify({ ...cardBody, userId: uJson.userId }),
+        });
+        const cJson = await cRes.json().catch(() => ({}));
+        if (!cRes.ok) {
+          throw new Error(cJson.error || 'Kartvizit oluşturulamadı.');
+        }
+
+        if (onCreated) onCreated(cleanSlug, uJson.userId, false);
+        setResultState({
+          mode: 'create_user',
+          slug: cleanSlug,
+          userId: uJson.userId,
+          cardUrl: `${origin}/${orgSlug || 'firma'}/${cleanSlug}`,
+          email: emailTrim,
+          password: empPassword,
+          loginUrl: `${origin}/login`,
+        });
+        return;
+      }
+
+      if (accountMode === 'invite') {
+        const cRes = await apiCall(`/api/cards/${cleanSlug}`, {
+          method: 'POST',
+          body: JSON.stringify({ ...cardBody, userId: currentUserId }),
+        });
+        const cJson = await cRes.json().catch(() => ({}));
+        if (!cRes.ok) {
+          throw new Error(cJson.error || 'Kartvizit oluşturulamadı.');
+        }
+
+        const aRes = await apiCall(`/api/admin/cards/${currentUserId}/${cleanSlug}/assign`, {
+          method: 'PATCH',
+          body: JSON.stringify({ mode: 'invite', email: emailTrim, branchId: cardBody.branchId }),
+        });
+        const aJson = await aRes.json().catch(() => ({}));
+        if (!aRes.ok) {
+          throw new Error(aJson.error || 'Davetiye oluşturulamadı.');
+        }
+
+        if (onCreated) onCreated(cleanSlug, aJson.userId || currentUserId, false);
+        setResultState({
+          mode: 'invite',
+          slug: cleanSlug,
+          userId: aJson.userId || currentUserId,
+          cardUrl: `${origin}/${orgSlug || 'firma'}/${cleanSlug}`,
+          email: emailTrim,
+          invitationUrl: aJson.invitationUrl || '',
+          status: aJson.status,
+          alreadyRegistered: Boolean(aJson.alreadyRegistered),
+          warning: aJson.warning || '',
+        });
+        return;
+      }
+
+      // accountMode === 'existing'
+      const targetId = selectedUserId || currentUserId;
+      const cRes = await apiCall(`/api/cards/${cleanSlug}`, {
+        method: 'POST',
+        body: JSON.stringify({ ...cardBody, userId: targetId }),
+      });
+      const cJson = await cRes.json().catch(() => ({}));
+      if (!cRes.ok) {
+        throw new Error(cJson.error || 'Kartvizit oluşturulamadı.');
+      }
+      if (showAlert) showAlert('Kartvizit oluşturuldu!', 'success');
+      if (onCreated) onCreated(cleanSlug, targetId, true);
+      onClose();
+    } catch (err) {
+      setErrMsg(err.message || 'Bir hata oluştu.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const modalContent = (
+    <div className="fixed inset-0 z-[9995] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+      <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#141936] border border-border dark:border-border-dark shadow-2xl">
+        <div className="px-6 py-4 bg-gradient-to-r from-[#111633] via-[#1E1B4B] to-[#3B0764] text-white flex items-center justify-between">
+          <div>
+            <h3 className="text-base font-extrabold">
+              {resultState ? 'Kartvizit & Hesap Hazır!' : 'Yeni Ekip Kartviziti Oluştur'}
+            </h3>
+            <p className="text-[11px] text-white/75">
+              Kartviziti oluşturun, şubesini ve çalışanın panel girişini tek adımda tanımlayın.
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {resultState ? (
+          <div className="p-6 space-y-4">
+            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <div className="text-xs space-y-1 text-text-primary dark:text-text-primary-dark">
+                <div className="font-extrabold">
+                  {resultState.mode === 'create_user'
+                    ? 'Kartvizit ve çalışan giriş hesabı oluşturuldu!'
+                    : resultState.alreadyRegistered
+                      ? 'Bu e-posta zaten kayıtlıydı; kartvizit doğrudan çalışan hesabına bağlandı!'
+                      : resultState.status === 'sent'
+                        ? `Kartvizit oluşturuldu ve ${resultState.email} adresine davet maili gönderildi!`
+                        : 'Kartvizit oluşturuldu ve davet linki hazırlandı!'}
+                </div>
+                {resultState.warning && <p className="text-[11px] text-text-muted">{resultState.warning}</p>}
+              </div>
+            </div>
+
+            <div className="space-y-2.5 text-xs">
+              <div className="p-3 rounded-2xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold uppercase text-text-muted">Kartvizit Linki</div>
+                  <div className="font-mono font-bold truncate">{resultState.cardUrl}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copyText(resultState.cardUrl, 'card')}
+                  className="px-3 py-1.5 rounded-full bg-card dark:bg-card-dark border border-border dark:border-border-dark font-bold shrink-0"
+                >
+                  {copiedKey === 'card' ? 'Kopyalandı' : 'Kopyala'}
+                </button>
+              </div>
+
+              {resultState.mode === 'create_user' && (
+                <div className="p-3.5 rounded-2xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark space-y-2">
+                  <div className="text-[10px] font-bold uppercase text-text-muted">Çalışan Panel Giriş Bilgileri</div>
+                  <div className="font-mono space-y-1">
+                    <div><b>Panel:</b> {resultState.loginUrl}</div>
+                    <div><b>E-Posta:</b> {resultState.email}</div>
+                    <div><b>Şifre:</b> {resultState.password}</div>
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => copyText(`Kardly.site Panel Girişiniz:\nPanel: ${resultState.loginUrl}\nE-Posta: ${resultState.email}\nŞifre: ${resultState.password}\nKartınız: ${resultState.cardUrl}`, 'creds')}
+                      className="px-3.5 py-1.5 rounded-full bg-action text-white font-bold inline-flex items-center gap-1"
+                    >
+                      <Copy className="w-3.5 h-3.5" /> {copiedKey === 'creds' ? 'Kopyalandı!' : 'Bilgileri Kopyala'}
+                    </button>
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(`Merhaba, Kardly.site kurumsal dijital kartvizitiniz hazır!\n\nKartınız: ${resultState.cardUrl}\nPanel Girişi: ${resultState.loginUrl}\nE-Posta: ${resultState.email}\nŞifre: ${resultState.password}`)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3.5 py-1.5 rounded-full bg-emerald-600 text-white font-bold inline-flex items-center gap-1"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" /> WhatsApp ile İlet
+                    </a>
+                  </div>
+                </div>
+              )}
+
+              {resultState.mode === 'invite' && resultState.invitationUrl && (
+                <div className="p-3.5 rounded-2xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark space-y-2">
+                  <div className="text-[10px] font-bold uppercase text-text-muted">Şifre Belirleme / Davet Linki</div>
+                  <div className="font-mono text-[11px] break-all">{resultState.invitationUrl}</div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => copyText(resultState.invitationUrl, 'inv')}
+                      className="px-3.5 py-1.5 rounded-full bg-action text-white font-bold inline-flex items-center gap-1"
+                    >
+                      <Copy className="w-3.5 h-3.5" /> {copiedKey === 'inv' ? 'Kopyalandı!' : 'Davet Linkini Kopyala'}
+                    </button>
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(`Merhaba, ${orgName || 'ekibimiz'} dijital kartvizitiniz oluşturuldu! Şifrenizi belirleyip kartvizitinizi ve lead’lerinizi yönetmek için tıklayın: ${resultState.invitationUrl}`)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3.5 py-1.5 rounded-full bg-emerald-600 text-white font-bold inline-flex items-center gap-1"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" /> WhatsApp’tan Gönder
+                    </a>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-full bg-surface dark:bg-surface-dark text-xs font-bold"
+              >
+                Panele Dön
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const s = resultState.slug;
+                  const uid = resultState.userId;
+                  onClose();
+                  if (onCreated) onCreated(s, uid, true);
+                }}
+                className="px-5 py-2 rounded-full bg-action text-white text-xs font-bold"
+              >
+                Kartı Düzenlemeye Geç
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="p-6 space-y-4">
+            {errMsg && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-900/25 border border-rose-200 dark:border-rose-800 text-xs font-bold text-rose-700 dark:text-rose-300">
+                {errMsg}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold mb-1">Ad</label>
+                <input
+                  type="text"
+                  value={firstName}
+                  onChange={(e) => handleNameChange(e.target.value, lastName)}
+                  placeholder="Örn. Asya"
+                  className="w-full px-3.5 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1">Soyad</label>
+                <input
+                  type="text"
+                  value={lastName}
+                  onChange={(e) => handleNameChange(firstName, e.target.value)}
+                  placeholder="Örn. Ak"
+                  className="w-full px-3.5 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm"
+                />
+              </div>
+            </div>
+
+            <div className={`grid ${branches.length > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-3`}>
+              <div>
+                <label className="block text-xs font-bold mb-1">Unvan / Görev</label>
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Örn. Satış Temsilcisi"
+                  className="w-full px-3.5 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm"
+                />
+              </div>
+              {branches.length > 0 && (
+                <div>
+                  <label className="block text-xs font-bold mb-1">Şube</label>
+                  <select
+                    value={branchId}
+                    onChange={(e) => setBranchId(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm"
+                  >
+                    <option value="">Şube Yok (Genel)</option>
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>{b.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1">Kartvizit URL *</label>
+              <input
+                type="text"
+                required
+                value={slug}
+                onChange={(e) => { setSlugTouched(true); setSlug(e.target.value); }}
+                placeholder="asya-ak"
+                className="w-full px-3.5 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm font-mono"
+              />
+              <div className="mt-1.5 px-3 py-1.5 rounded-xl bg-surface dark:bg-surface-dark border border-border-subtle dark:border-border-dark text-[11px] font-mono text-action truncate">
+                {previewUrl}
+              </div>
+            </div>
+
+            <div className="pt-1 space-y-2.5">
+              <label className="block text-xs font-bold">Çalışan Panel Girişi Nasıl Olsun?</label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {[
+                  { id: 'invite', label: 'Davet Maili', sub: 'Şifresini kendi belirler' },
+                  { id: 'create_user', label: 'Şimdi Şifre Ver', sub: 'E-posta + şifre oluştur' },
+                  { id: 'existing', label: 'Mevcut Hesaba', sub: 'Yönetici / mevcut üye' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setAccountMode(opt.id)}
+                    className={`p-2.5 rounded-2xl border-2 text-left transition-all ${
+                      accountMode === opt.id
+                        ? 'border-action bg-action/5'
+                        : 'border-border dark:border-border-dark hover:border-action/40'
+                    }`}
+                  >
+                    <div className="text-xs font-extrabold">{opt.label}</div>
+                    <div className="text-[10px] text-text-muted mt-0.5">{opt.sub}</div>
+                  </button>
+                ))}
+              </div>
+
+              {(accountMode === 'invite' || accountMode === 'create_user') && (
+                <div className="p-3.5 rounded-2xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark space-y-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1">Çalışan E-Postası (Kullanıcı Adı) *</label>
+                    <input
+                      type="email"
+                      required
+                      value={empEmail}
+                      onChange={(e) => setEmpEmail(e.target.value)}
+                      placeholder="asya@firma.com"
+                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#141936] border border-border dark:border-border-dark text-sm"
+                    />
+                  </div>
+                  {accountMode === 'create_user' && (
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[11px] font-bold">Giriş Şifresi (min. 8 karakter) *</label>
+                        <button
+                          type="button"
+                          onClick={() => { setEmpPassword(generateTempPassword()); setShowPass(true); }}
+                          className="text-[11px] font-bold text-action hover:underline"
+                        >
+                          Rastgele Üret
+                        </button>
+                      </div>
+                      <div className="relative">
+                        <input
+                          type={showPass ? 'text' : 'password'}
+                          required
+                          minLength={8}
+                          value={empPassword}
+                          onChange={(e) => setEmpPassword(e.target.value)}
+                          placeholder="••••••••"
+                          className="w-full px-3 py-2 pr-10 rounded-xl bg-white dark:bg-[#141936] border border-border dark:border-border-dark text-sm font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPass((v) => !v)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted"
+                        >
+                          {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {accountMode === 'existing' && (
+                <div className="p-3.5 rounded-2xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark">
+                  <label className="block text-[11px] font-bold mb-1">Kartın Bağlanacağı Hesap</label>
+                  <select
+                    value={selectedUserId}
+                    onChange={(e) => setSelectedUserId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#141936] border border-border dark:border-border-dark text-sm"
+                  >
+                    {orgUsers.map((u) => (
+                      <option key={u.userId} value={u.userId}>
+                        {u.userEmail} ({u.userId === currentUserId ? 'Sizin Hesabınız' : (u.userRole === 'owner' ? 'Yönetici' : 'Üye')})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={onClose} className="px-4 py-2.5 rounded-full bg-surface dark:bg-surface-dark text-xs font-bold">
+                İptal
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-5 py-2.5 rounded-full bg-action text-white text-xs font-bold shadow-md disabled:opacity-50"
+              >
+                {submitting ? 'Oluşturuluyor...' : 'Oluştur'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+
+  if (typeof document !== 'undefined') {
+    return ReactDOM.createPortal(modalContent, document.body);
+  }
+  return modalContent;
+}
+
+/* ==========================================================================
+   7. CARD ACCOUNT / BRANCH REASSIGNMENT MODAL (For existing cards)
+   ========================================================================== */
+export function CardAssignModal({
+  card,
+  onClose,
+  apiCall,
+  orgUsers = [],
+  branches = [],
+  orgName = '',
+  orgSlug = '',
+  onAssigned,
+}) {
+  const [mode, setMode] = useState('invite');
+  const [email, setEmail] = useState(card?.email || '');
+  const [password, setPassword] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [targetUserId, setTargetUserId] = useState(card?.userId || orgUsers[0]?.userId || '');
+  const [branchId, setBranchId] = useState(card?.branchId ? String(card.branchId) : '');
+  const [saving, setSaving] = useState(false);
+  const [errMsg, setErrMsg] = useState('');
+  const [doneResult, setDoneResult] = useState(null);
+  const [copied, setCopied] = useState(false);
+
+  if (!card) return null;
+
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://kardly.site';
+  const cardUrl = `${origin}/${orgSlug || card.orgSlug || 'firma'}/${card.slug}`;
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setErrMsg('');
+    setSaving(true);
+    try {
+      const payload = {
+        mode,
+        branchId: branchId ? parseInt(branchId, 10) : null,
+        ...(mode === 'existing' ? { targetUserId } : { email: email.trim().toLowerCase() }),
+        ...(mode === 'create_user' ? { password } : {}),
+      };
+      const res = await apiCall(`/api/admin/cards/${card.userId}/${card.slug}/assign`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.error || 'İşlem başarısız oldu.');
+      }
+      if (onAssigned) onAssigned();
+      if (mode === 'existing') {
+        onClose();
+      } else {
+        setDoneResult({ mode, email: email.trim().toLowerCase(), password, ...json });
+      }
+    } catch (err) {
+      setErrMsg(err.message || 'Bir hata oluştu.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const modalContent = (
+    <div className="fixed inset-0 z-[9995] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#141936] border border-border dark:border-border-dark shadow-2xl p-6 space-y-4">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-base font-extrabold">Çalışan Hesabı & Şube Ata</h3>
+            <p className="text-xs text-text-muted mt-0.5">
+              {card.name || card.slug} — şu an: <span className="font-semibold">{card.userEmail}</span>
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-full hover:bg-surface">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {doneResult ? (
+          <div className="space-y-3 text-xs">
+            <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 font-bold text-emerald-700 dark:text-emerald-300">
+              {doneResult.mode === 'create_user'
+                ? 'Kullanıcı hesabı oluşturuldu ve kartvizit bu hesaba aktarıldı!'
+                : doneResult.alreadyRegistered
+                  ? 'Kartvizit zaten kayıtlı çalışan hesabına aktarıldı!'
+                  : 'Kartvizit davetle eşleştirildi!'}
+            </div>
+            {doneResult.warning && <p className="text-text-muted">{doneResult.warning}</p>}
+            {doneResult.mode === 'create_user' && (
+              <div className="p-3 rounded-2xl bg-surface dark:bg-surface-dark font-mono space-y-1">
+                <div><b>Panel:</b> {origin}/login</div>
+                <div><b>E-Posta:</b> {doneResult.email}</div>
+                <div><b>Şifre:</b> {doneResult.password}</div>
+              </div>
+            )}
+            {doneResult.invitationUrl && (
+              <div className="p-3 rounded-2xl bg-surface dark:bg-surface-dark space-y-2">
+                <div className="font-mono text-[11px] break-all">{doneResult.invitationUrl}</div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { navigator.clipboard.writeText(doneResult.invitationUrl); setCopied(true); }}
+                    className="px-3 py-1.5 rounded-full bg-action text-white font-bold"
+                  >
+                    {copied ? 'Kopyalandı!' : 'Davet Linkini Kopyala'}
+                  </button>
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(`Merhaba, ${orgName || 'ekibimiz'} kartvizitiniz (${cardUrl}) için panel davet linkiniz: ${doneResult.invitationUrl}`)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1.5 rounded-full bg-emerald-600 text-white font-bold"
+                  >
+                    WhatsApp
+                  </a>
+                </div>
+              </div>
+            )}
+            <button type="button" onClick={onClose} className="w-full py-2.5 rounded-full bg-action text-white font-bold">
+              Tamam
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-3.5">
+            {errMsg && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-900/25 text-xs font-bold text-rose-600">
+                {errMsg}
+              </div>
+            )}
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { id: 'invite', label: 'Davet Maili' },
+                { id: 'create_user', label: 'Şifre Oluştur' },
+                { id: 'existing', label: 'Mevcut Üye' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setMode(m.id)}
+                  className={`py-2 px-2 rounded-xl text-xs font-bold border ${
+                    mode === m.id ? 'border-action bg-action/10 text-action' : 'border-border dark:border-border-dark'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {mode === 'existing' ? (
+              <div>
+                <label className="block text-xs font-bold mb-1">Hedef Hesap</label>
+                <select
+                  value={targetUserId}
+                  onChange={(e) => setTargetUserId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm"
+                >
+                  {orgUsers.map((u) => (
+                    <option key={u.userId} value={u.userId}>
+                      {u.userEmail} ({u.userRole === 'owner' ? 'Yönetici' : 'Üye'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label className="block text-xs font-bold mb-1">Çalışan E-Postası *</label>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="calisan@firma.com"
+                    className="w-full px-3 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm"
+                  />
+                </div>
+                {mode === 'create_user' && (
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-bold">Şifre (min. 8 karakter) *</label>
+                      <button
+                        type="button"
+                        onClick={() => { setPassword(generateTempPassword()); setShowPass(true); }}
+                        className="text-[11px] font-bold text-action hover:underline"
+                      >
+                        Rastgele Üret
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <input
+                        type={showPass ? 'text' : 'password'}
+                        required
+                        minLength={8}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="w-full px-3 py-2 pr-9 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPass((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted"
+                      >
+                        {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {branches.length > 0 && (
+              <div>
+                <label className="block text-xs font-bold mb-1">Şube</label>
+                <select
+                  value={branchId}
+                  onChange={(e) => setBranchId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-input-bg dark:bg-input-bg-dark border border-border dark:border-border-dark text-sm"
+                >
+                  <option value="">Şube Yok (Genel)</option>
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>{b.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={onClose} className="px-4 py-2 rounded-full bg-surface text-xs font-bold">
+                İptal
+              </button>
+              <button type="submit" disabled={saving} className="px-5 py-2 rounded-full bg-action text-white text-xs font-bold">
+                {saving ? 'Kaydediliyor...' : 'Kaydet & Ata'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+
+  if (typeof document !== 'undefined') {
+    return ReactDOM.createPortal(modalContent, document.body);
+  }
+  return modalContent;
 }
 

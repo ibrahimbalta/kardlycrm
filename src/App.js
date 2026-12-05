@@ -22,7 +22,7 @@ import { arrayMove } from '@dnd-kit/sortable';
 import LandingPage, { LanguageSwitcher } from './components/LandingPage';
 import { TurkeyBusinessCardBlocks, TurkeyBusinessEditor } from './components/TurkeyBusinessModules';
 import { CardStyleSelector, RichCardLayout } from './components/CardTemplates';
-import { LeadCaptureModal, SuspendedCardView, QuickStatusModal, AdminEnterpriseHub, TeamDirectoryView, CardScannerLeadModal } from './components/EnterpriseModules';
+import { LeadCaptureModal, SuspendedCardView, QuickStatusModal, AdminEnterpriseHub, TeamDirectoryView, CardScannerLeadModal, CreateCardWizardModal, CardAssignModal } from './components/EnterpriseModules';
 import { SubscriptionSettingsSection } from './components/SubscriptionModals';
 import { SuperAdminPanel } from './components/SuperAdminPanel';
 import MobilePwaInstallModal from './components/MobilePwaInstallModal';
@@ -616,8 +616,31 @@ export default function App() {
   const [dashboardTab, setDashboardTab] = useState('cards');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(true);
   const [statusModalCard, setStatusModalCard] = useState(null);
+  const [dashboardBranches, setDashboardBranches] = useState([]);
+  const [dashboardInvitations, setDashboardInvitations] = useState([]);
+  const [selectedBranchFilter, setSelectedBranchFilter] = useState('all');
+  const [assignModalCard, setAssignModalCard] = useState(null);
   const [globalDeferredPrompt, setGlobalDeferredPrompt] = useState(() => (typeof window !== 'undefined' ? window.__kardlyDeferredPrompt || null : null));
   const [globalIsPwaInstalled, setGlobalIsPwaInstalled] = useState(false);
+
+  const refreshDashboardMeta = useCallback(() => {
+    fetch(`${API_ENDPOINT}/admin/branches`, { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list) => { if (Array.isArray(list)) setDashboardBranches(list); })
+      .catch(() => {});
+    if (userRole === 'owner') {
+      fetch(`${API_ENDPOINT}/admin/invitations`, { credentials: 'include' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => { if (json && Array.isArray(json.invitations)) setDashboardInvitations(json.invitations); })
+        .catch(() => {});
+    }
+  }, [userRole]);
+
+  useEffect(() => {
+    if (isAuthenticated && view === 'admin-dashboard') {
+      refreshDashboardMeta();
+    }
+  }, [isAuthenticated, view, dashboardTab, refreshDashboardMeta]);
 
   useEffect(() => {
     const checkStandalone = () => {
@@ -2697,235 +2720,382 @@ const [settings, setSettings] = useState({
                     </div>
                   </div>
 
-                  {/* Full-Width Responsive User & Cards Sections */}
-                  <div className="space-y-8">
-                {groupedUsers.map(user => {
-                  const allUserCards = user.cards.filter(c => c.slug);
-                  const userCards = searchTerm
-                    ? allUserCards.filter(c =>
-                        `${c.name || ''} ${c.title || ''} ${c.slug || ''} ${c.shortCode || ''}`
-                          .toLowerCase()
-                          .includes(searchTerm)
-                      )
-                    : allUserCards;
-                  const userKey = user.userId || user.userEmail || 'unknown';
+                  {/* Branch-Grouped or Unified Organization Card Grid (No confusing per-user row hierarchy) */}
+                  {(() => {
+                    const allValidCards = cardList.filter(c => c.slug);
+                    const branchMap = new Map(dashboardBranches.map(b => [String(b.id), b]));
+                    const orgUsersList = groupedUsers
+                      .filter(u => u.userId)
+                      .map(u => ({ userId: u.userId, userEmail: u.userEmail, userRole: u.userRole }));
+                    const usersWithoutCards = userRole === 'owner'
+                      ? groupedUsers.filter(u => !u.cards.some(c => c.slug))
+                      : [];
+                    const pendingInvites = userRole === 'owner'
+                      ? dashboardInvitations.filter(inv => !inv.accepted_at && ['pending', 'sent', 'failed'].includes(inv.status))
+                      : [];
 
-                  if (searchTerm && userCards.length === 0) return null;
+                    const matchesSearch = (c) => {
+                      if (!searchTerm) return true;
+                      const bName = c.branchId ? (branchMap.get(String(c.branchId))?.name || '') : '';
+                      return `${c.name || ''} ${c.title || ''} ${c.slug || ''} ${c.shortCode || ''} ${c.email || ''} ${c.userEmail || ''} ${bName}`
+                        .toLowerCase()
+                        .includes(searchTerm);
+                    };
 
-                  return (
-                    <section key={userKey} className="space-y-4">
-                      {/* Compact User Header Bar (for owners) */}
-                      {userRole === 'owner' && user.userEmail && (
-                        <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 sm:px-4 py-3 rounded-2xl bg-card/90 dark:bg-card-dark/90 ring-1 ring-black/[0.06] dark:ring-white/[0.08] min-w-0">
-                          <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-                            <span className="font-bold text-xs sm:text-sm text-text-primary dark:text-text-primary-dark break-all">
-                              {user.userEmail}
-                            </span>
-                            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                              user.userRole === 'owner'
-                                ? 'bg-link-bg dark:bg-link-bg-dark text-action dark:text-action-dark'
-                                : 'bg-surface dark:bg-surface-dark text-text-secondary dark:text-text-secondary-dark'
-                            }`}>
-                              {user.userRole === 'owner' ? 'Yönetici' : 'Üye'}
-                            </span>
-                            {user.userCreatedAt && (
-                              <span className="text-xs text-text-muted dark:text-text-muted-dark">
-                                {new Date(user.userCreatedAt).toLocaleDateString('tr-TR')}
-                              </span>
+                    const searchedCards = allValidCards.filter(matchesSearch);
+                    const hasBranches = userRole === 'owner' && dashboardBranches.length > 0;
+
+                    const getCardAccountState = (card) => {
+                      const cardEmail = (card.email || '').trim().toLowerCase();
+                      const ownerEmail = (card.userEmail || '').trim().toLowerCase();
+                      const pendingInv = cardEmail
+                        ? pendingInvites.find(inv => (inv.email || '').toLowerCase() === cardEmail)
+                        : null;
+                      if (pendingInv) {
+                        return {
+                          kind: 'invited',
+                          label: `Davet Bekliyor (${cardEmail})`,
+                          pillClass: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+                          actionLabel: 'Davet / Hesap',
+                        };
+                      }
+                      if (card.userId === currentUserId) {
+                        if (cardEmail && ownerEmail && cardEmail !== ownerEmail) {
+                          return {
+                            kind: 'unassigned',
+                            label: `Giriş Hesabı Yok (${cardEmail})`,
+                            pillClass: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+                            actionLabel: 'Hesap / Davet Ver',
+                          };
+                        }
+                        return {
+                          kind: 'owner',
+                          label: `Yönetici: ${card.userEmail || ''}`,
+                          pillClass: 'bg-action/10 text-action dark:bg-action/20',
+                          actionLabel: 'Devret / Şube',
+                        };
+                      }
+                      if (cardEmail && ownerEmail && cardEmail !== ownerEmail) {
+                        return {
+                          kind: 'mismatch',
+                          label: `${card.userEmail} hesabında görünüyor`,
+                          pillClass: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+                          actionLabel: 'Çalışana Taşı',
+                        };
+                      }
+                      return {
+                        kind: 'member',
+                        label: `Panel Girişi: ${card.userEmail || 'Üye'}`,
+                        pillClass: 'bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300',
+                        actionLabel: 'Hesap / Şube',
+                      };
+                    };
+
+                    const renderCardTile = (card) => {
+                      const publicHref = getPreferredCardPath(card);
+                      const fullPublicUrl = typeof window !== 'undefined' ? `${window.location.origin}${publicHref}` : publicHref;
+                      const cardBranch = card.branchId ? branchMap.get(String(card.branchId)) : null;
+                      const accState = userRole === 'owner' ? getCardAccountState(card) : null;
+
+                      return (
+                        <div
+                          key={`${card.userId || 'u'}-${card.slug}`}
+                          className="group rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition-all p-5 flex flex-col justify-between gap-4"
+                        >
+                          <div className="flex items-start gap-3.5 relative">
+                            <div className="w-16 h-16 rounded-2xl bg-surface dark:bg-surface-dark overflow-hidden ring-2 ring-black/[0.05] dark:ring-white/[0.08] shrink-0">
+                              {card.avatar ? (
+                                <img src={card.avatar} className="w-full h-full object-cover" alt={card.name} />
+                              ) : (
+                                <User className="w-full h-full p-4 text-text-muted-subtle dark:text-text-muted-dark" />
+                              )}
+                            </div>
+                            <div className="flex-1 min-w-0 pr-7">
+                              <h3 className="font-extrabold text-base text-text-primary dark:text-text-primary-dark truncate">
+                                {card.name || card.slug}
+                              </h3>
+                              {card.title && (
+                                <p className="text-xs font-semibold text-action dark:text-action-dark truncate mt-0.5">
+                                  {card.title}
+                                </p>
+                              )}
+                              <div className="mt-2 flex items-center gap-1.5">
+                                <span
+                                  title={fullPublicUrl}
+                                  className="text-[11px] font-mono text-text-muted dark:text-text-muted-dark bg-surface dark:bg-surface-dark px-2 py-0.5 rounded-md truncate"
+                                >
+                                  {fullPublicUrl}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyCardLink(card)}
+                                  title="Kartvizit URL Kopyala"
+                                  className="p-1 rounded-md text-text-muted hover:text-action hover:bg-surface dark:hover:bg-surface-dark transition-colors shrink-0"
+                                >
+                                  {copiedCardSlug === card.slug ? (
+                                    <Check className="w-3.5 h-3.5 text-emerald-500" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              </div>
+                              {card.shortCode && (
+                                <div className="mt-1 text-[10px] font-mono text-text-muted-subtle dark:text-text-muted-dark">
+                                  Kısa QR link: /{card.shortCode}
+                                </div>
+                              )}
+                              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                                <span className={`px-2 py-0.5 rounded-full ${
+                                  card.status === 'suspended'
+                                    ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+                                    : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+                                }`}>
+                                  {card.status === 'suspended' ? 'Askıda / Devredildi' : 'Aktif'}
+                                </span>
+                                {cardBranch && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                                    <MapPin className="w-2.5 h-2.5" /> {cardBranch.name}
+                                  </span>
+                                )}
+                                {typeof card.viewsCount === 'number' && (
+                                  <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-surface-dark text-text-muted">
+                                    {card.viewsCount} görüntülenme
+                                  </span>
+                                )}
+                                {card.leadsCount > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => { setDashboardTab('leads'); setMobileMenuOpen(false); }}
+                                    className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 hover:opacity-80"
+                                  >
+                                    {card.leadsCount} lead
+                                  </button>
+                                )}
+                              </div>
+                              {accState && (
+                                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold truncate max-w-full ${accState.pillClass}`}>
+                                    {accState.label}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setAssignModalCard(card)}
+                                    className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-surface dark:bg-surface-dark hover:bg-action hover:text-white text-text-secondary dark:text-text-secondary-dark border border-border dark:border-border-dark transition-colors"
+                                  >
+                                    {accState.actionLabel}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                            {userRole === 'owner' && (
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); handleDelete(card.slug, card.userId); }}
+                                title="Kartviziti Sil"
+                                className="absolute top-0 right-0 p-1.5 text-text-muted-subtle hover:text-error-text hover:bg-error-bg dark:hover:bg-error-bg-dark rounded-full transition-colors"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
                             )}
                           </div>
 
-                          <div className="flex items-center gap-2">
-                            {user.userId && user.userId !== currentUserId ? (
-                              editingUserId === user.userId ? (
-                                <div className="flex items-center gap-2">
-                                  <select
-                                    value={user.userRole}
-                                    onChange={(e) => handleUpdateRole(user.userId, e.target.value)}
-                                    className="px-2.5 py-1 text-xs rounded-full border border-border dark:border-border-dark bg-input-bg dark:bg-input-bg-dark text-text-primary dark:text-text-primary-dark"
-                                  >
-                                    <option value="member">Üye</option>
-                                    <option value="owner">Yönetici</option>
-                                  </select>
-                                  <button
-                                    onClick={() => setEditingUserId(null)}
-                                    className="px-3 py-1 text-xs font-semibold rounded-full bg-surface dark:bg-surface-dark text-text-primary dark:text-text-secondary-dark"
-                                  >
-                                    İptal
-                                  </button>
-                                </div>
-                              ) : (
-                                <>
-                                  <button
-                                    onClick={() => setEditingUserId(user.userId)}
-                                    className="px-3 py-1.5 text-xs font-semibold rounded-full bg-surface dark:bg-surface-dark text-text-primary dark:text-text-secondary-dark hover:opacity-80 flex items-center gap-1"
-                                  >
-                                    <Edit3 className="w-3 h-3" /> Rol Değiştir
-                                  </button>
-                                  <button
-                                    onClick={() => handleRemoveUser(user.userId, user.userEmail)}
-                                    className="px-3 py-1.5 text-xs font-semibold rounded-full bg-error-bg dark:bg-error-bg-dark text-error-text dark:text-error-text-dark flex items-center gap-1"
-                                  >
-                                    <Trash2 className="w-3 h-3" /> Kaldır
-                                  </button>
-                                </>
-                              )
-                            ) : (
-                              <span className="text-xs text-text-muted dark:text-text-muted-dark">
-                                Aktif yönetici hesabınız
-                              </span>
+                          <div className={`grid ${userRole === 'owner' ? 'grid-cols-3' : 'grid-cols-2'} gap-2 pt-3 border-t border-border-subtle dark:border-border-dark`}>
+                            <a
+                              href={publicHref}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="py-2.5 px-2.5 rounded-xl text-xs font-bold bg-surface dark:bg-surface-dark text-text-primary dark:text-text-primary-dark hover:opacity-85 flex items-center justify-center gap-1 transition-all"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" /> Aç
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleEdit(card.slug, card.userId)}
+                              className="py-2.5 px-2.5 rounded-xl text-xs font-bold bg-action dark:bg-action-dark text-white hover:bg-action-hover dark:hover:bg-action-hover-dark flex items-center justify-center gap-1 shadow-sm transition-all"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" /> Düzenle
+                            </button>
+                            {userRole === 'owner' && (
+                              <button
+                                type="button"
+                                onClick={() => setStatusModalCard(card)}
+                                className="py-2.5 px-2 rounded-xl text-xs font-bold bg-surface dark:bg-surface-dark text-text-secondary dark:text-text-secondary-dark hover:text-action flex items-center justify-center gap-1 transition-all"
+                                title="Kart Durumu & Devir"
+                              >
+                                <ShieldAlert className="w-3.5 h-3.5" /> Durum
+                              </button>
                             )}
                           </div>
                         </div>
-                      )}
+                      );
+                    };
 
-                      {/* Responsive 1 / 2 / 3 Column Card Grid */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {userCards.map(card => {
-                          const publicHref = getPreferredCardPath(card);
-                          const fullPublicUrl = typeof window !== 'undefined' ? `${window.location.origin}${publicHref}` : publicHref;
-                          return (
-                            <div
-                              key={card.slug}
-                              className="group rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition-all p-5 flex flex-col justify-between gap-4"
+                    const branchSections = hasBranches
+                      ? [
+                          ...dashboardBranches.map((b) => ({
+                            key: String(b.id),
+                            branchId: String(b.id),
+                            title: b.name,
+                            meta: [b.address, b.phone].filter(Boolean).join(' · '),
+                            cards: searchedCards.filter(c => String(c.branchId || '') === String(b.id)),
+                          })),
+                          {
+                            key: 'unassigned',
+                            branchId: '',
+                            title: 'Şubeye Atanmamış Kartvizitler',
+                            meta: 'Doğrudan kurum geneline bağlı kartlar',
+                            cards: searchedCards.filter(c => !c.branchId || !branchMap.has(String(c.branchId))),
+                          },
+                        ].filter(sec => selectedBranchFilter === 'all' ? (sec.key !== 'unassigned' || sec.cards.length > 0) : sec.key === selectedBranchFilter)
+                      : [];
+
+                    return (
+                      <div className="space-y-7">
+                        {hasBranches && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedBranchFilter('all')}
+                              className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border transition-all ${
+                                selectedBranchFilter === 'all'
+                                  ? 'bg-action text-white border-action shadow-sm'
+                                  : 'bg-card dark:bg-card-dark border-border dark:border-border-dark text-text-secondary hover:border-action/50'
+                              }`}
                             >
-                              <div className="flex items-start gap-3.5 relative">
-                                <div className="w-16 h-16 rounded-2xl bg-surface dark:bg-surface-dark overflow-hidden ring-2 ring-black/[0.05] dark:ring-white/[0.08] shrink-0">
-                                  {card.avatar ? (
-                                    <img src={card.avatar} className="w-full h-full object-cover" alt={card.name} />
-                                  ) : (
-                                    <User className="w-full h-full p-4 text-text-muted-subtle dark:text-text-muted-dark" />
-                                  )}
-                                </div>
-                                <div className="flex-1 min-w-0 pr-7">
-                                  <h3 className="font-extrabold text-base text-text-primary dark:text-text-primary-dark truncate">
-                                    {card.name}
-                                  </h3>
-                                  {card.title && (
-                                    <p className="text-xs font-semibold text-action dark:text-action-dark truncate mt-0.5">
-                                      {card.title}
-                                    </p>
-                                  )}
-                                  <div className="mt-2 flex items-center gap-1.5">
-                                    <span
-                                      title={fullPublicUrl}
-                                      className="text-[11px] font-mono text-text-muted dark:text-text-muted-dark bg-surface dark:bg-surface-dark px-2 py-0.5 rounded-md truncate"
-                                    >
-                                      {fullPublicUrl}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleCopyCardLink(card)}
-                                      title="Kartvizit URL Kopyala"
-                                      className="p-1 rounded-md text-text-muted hover:text-action hover:bg-surface dark:hover:bg-surface-dark transition-colors shrink-0"
-                                    >
-                                      {copiedCardSlug === card.slug ? (
-                                        <Check className="w-3.5 h-3.5 text-emerald-500" />
-                                      ) : (
-                                        <Copy className="w-3.5 h-3.5" />
-                                      )}
-                                    </button>
-                                  </div>
-                                  {card.shortCode && (
-                                    <div className="mt-1 text-[10px] font-mono text-text-muted-subtle dark:text-text-muted-dark">
-                                      Kısa QR link: /{card.shortCode}
-                                    </div>
-                                  )}
-                                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
-                                    <span className={`px-2 py-0.5 rounded-full ${
-                                      card.status === 'suspended'
-                                        ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
-                                        : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
-                                    }`}>
-                                      {card.status === 'suspended' ? 'Askıda / Devredildi' : 'Aktif'}
-                                    </span>
-                                    {typeof card.viewsCount === 'number' && (
-                                      <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-surface-dark text-text-muted">
-                                        {card.viewsCount} görüntülenme
+                              Tümü ({searchedCards.length})
+                            </button>
+                            {dashboardBranches.map((b) => {
+                              const cnt = searchedCards.filter(c => String(c.branchId || '') === String(b.id)).length;
+                              return (
+                                <button
+                                  key={b.id}
+                                  type="button"
+                                  onClick={() => setSelectedBranchFilter(String(b.id))}
+                                  className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border inline-flex items-center gap-1 transition-all ${
+                                    selectedBranchFilter === String(b.id)
+                                      ? 'bg-action text-white border-action shadow-sm'
+                                      : 'bg-card dark:bg-card-dark border-border dark:border-border-dark text-text-secondary hover:border-action/50'
+                                  }`}
+                                >
+                                  <MapPin className="w-3 h-3" /> {b.name} ({cnt})
+                                </button>
+                              );
+                            })}
+                            {searchedCards.some(c => !c.branchId || !branchMap.has(String(c.branchId))) && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedBranchFilter('unassigned')}
+                                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border transition-all ${
+                                  selectedBranchFilter === 'unassigned'
+                                    ? 'bg-action text-white border-action shadow-sm'
+                                    : 'bg-card dark:bg-card-dark border-border dark:border-border-dark text-text-secondary hover:border-action/50'
+                                }`}
+                              >
+                                Şubesiz ({searchedCards.filter(c => !c.branchId || !branchMap.has(String(c.branchId))).length})
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {hasBranches ? (
+                          branchSections.map((sec) => (
+                            <section key={sec.key} className="space-y-4">
+                              <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3 rounded-2xl bg-card/90 dark:bg-card-dark/90 ring-1 ring-black/[0.06] dark:ring-white/[0.08]">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
+                                    <MapPin className="w-4 h-4" />
+                                  </span>
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-2">
+                                      <h3 className="font-extrabold text-sm text-text-primary dark:text-text-primary-dark truncate">
+                                        {sec.title}
+                                      </h3>
+                                      <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-surface-dark text-[11px] font-bold text-text-muted">
+                                        {sec.cards.length} kart
                                       </span>
-                                    )}
-                                    {card.leadsCount > 0 && (
-                                      <button
-                                        type="button"
-                                        onClick={() => { setDashboardTab('leads'); setMobileMenuOpen(false); }}
-                                        className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 hover:opacity-80"
-                                      >
-                                        {card.leadsCount} lead
-                                      </button>
+                                    </div>
+                                    {sec.meta && (
+                                      <p className="text-[11px] text-text-muted truncate">{sec.meta}</p>
                                     )}
                                   </div>
                                 </div>
                                 {userRole === 'owner' && (
                                   <button
                                     type="button"
-                                    onClick={(e) => { e.stopPropagation(); handleDelete(card.slug, card.userId); }}
-                                    title="Kartviziti Sil"
-                                    className="absolute top-0 right-0 p-1.5 text-text-muted-subtle hover:text-error-text hover:bg-error-bg dark:hover:bg-error-bg-dark rounded-full transition-colors"
+                                    onClick={() => setCreateCardModal({ isOpen: true, slug: '', userId: currentUserId, branchId: sec.branchId })}
+                                    className="px-3.5 py-1.5 rounded-full bg-action/10 hover:bg-action text-action hover:text-white text-xs font-extrabold inline-flex items-center gap-1 transition-colors"
                                   >
-                                    <Trash2 className="w-4 h-4" />
+                                    <Plus className="w-3.5 h-3.5" /> Bu Şubeye Kart Ekle
                                   </button>
                                 )}
                               </div>
 
-                              <div className={`grid ${userRole === 'owner' ? 'grid-cols-3' : 'grid-cols-2'} gap-2 pt-3 border-t border-border-subtle dark:border-border-dark`}>
-                                <a
-                                  href={publicHref}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="py-2.5 px-2.5 rounded-xl text-xs font-bold bg-surface dark:bg-surface-dark text-text-primary dark:text-text-primary-dark hover:opacity-85 flex items-center justify-center gap-1 transition-all"
-                                >
-                                  <ExternalLink className="w-3.5 h-3.5" /> Aç
-                                </a>
-                                <button
-                                  type="button"
-                                  onClick={() => handleEdit(card.slug, card.userId)}
-                                  className="py-2.5 px-2.5 rounded-xl text-xs font-bold bg-action dark:bg-action-dark text-white hover:bg-action-hover dark:hover:bg-action-hover-dark flex items-center justify-center gap-1 shadow-sm transition-all"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" /> Düzenle
-                                </button>
-                                {userRole === 'owner' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setStatusModalCard(card)}
-                                    className="py-2.5 px-2 rounded-xl text-xs font-bold bg-surface dark:bg-surface-dark text-text-secondary dark:text-text-secondary-dark hover:text-action flex items-center justify-center gap-1 transition-all"
-                                    title="Kart Durumu & Devir"
-                                  >
-                                    <ShieldAlert className="w-3.5 h-3.5" /> Durum
-                                  </button>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {sec.cards.map(renderCardTile)}
+                                {sec.cards.length === 0 && (
+                                  <div className="col-span-full py-8 text-center text-xs text-text-muted bg-card/50 dark:bg-card-dark/40 rounded-2xl border border-dashed border-border dark:border-border-dark">
+                                    Bu şubeye bağlı kartvizit henüz yok.
+                                  </div>
+                                )}
+                              </div>
+                            </section>
+                          ))
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                            {searchedCards.map(renderCardTile)}
+                            {userRole === 'owner' && (
+                              <button
+                                type="button"
+                                onClick={() => setCreateCardModal({ isOpen: true, slug: '', userId: currentUserId, branchId: '' })}
+                                className="min-h-[156px] rounded-2xl border-2 border-dashed border-border dark:border-border-dark hover:border-action bg-card/40 dark:bg-card-dark/40 hover:bg-card dark:hover:bg-card-dark transition-all flex flex-col items-center justify-center gap-2 text-text-muted hover:text-action p-5"
+                              >
+                                <span className="w-10 h-10 rounded-full bg-surface dark:bg-surface-dark flex items-center justify-center">
+                                  <Plus className="w-5 h-5" />
+                                </span>
+                                <span className="text-xs font-bold">Yeni Kartvizit Ekle</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {allValidCards.length === 0 && (
+                          <div className="py-16 text-center text-text-muted dark:text-text-muted-dark bg-card dark:bg-card-dark rounded-3xl border-2 border-dashed border-border dark:border-border-dark px-6">
+                            {userRole === 'owner' ? (
+                              <>Henüz kartvizit yok. Başlamak için <strong>"Yeni Kartvizit"</strong> butonuna tıklayın.</>
+                            ) : (
+                              <>Henüz size atanmış bir kartvizit yok. Kurum yöneticiniz sizin için bir kartvizit oluşturduğunda burada görünecektir.</>
+                            )}
+                          </div>
+                        )}
+
+                        {userRole === 'owner' && (usersWithoutCards.length > 0 || pendingInvites.length > 0) && (
+                          <div className="p-4 rounded-2xl bg-card/90 dark:bg-card-dark/90 ring-1 ring-black/[0.06] dark:ring-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="text-xs text-text-secondary dark:text-text-secondary-dark space-y-0.5">
+                              <div className="font-extrabold text-text-primary dark:text-text-primary-dark">
+                                Ekip Üyeleri &amp; Davet Durumu
+                              </div>
+                              <div>
+                                {usersWithoutCards.length > 0 && (
+                                  <span>Kartviziti henüz olmayan <b>{usersWithoutCards.length}</b> kayıtlı üye ({usersWithoutCards.map(u => u.userEmail).join(', ')})</span>
+                                )}
+                                {usersWithoutCards.length > 0 && pendingInvites.length > 0 && <span> · </span>}
+                                {pendingInvites.length > 0 && (
+                                  <span>Bekleyen <b>{pendingInvites.length}</b> davetiye</span>
                                 )}
                               </div>
                             </div>
-                          );
-                        })}
-
-                        {/* Quick Add Card Tile (Owners only) */}
-                        {userRole === 'owner' && (
-                          <button
-                            type="button"
-                            onClick={() => setCreateCardModal({ isOpen: true, slug: '', userId: user.userId || user.userEmail })}
-                            className="min-h-[156px] rounded-2xl border-2 border-dashed border-border dark:border-border-dark hover:border-action bg-card/40 dark:bg-card-dark/40 hover:bg-card dark:hover:bg-card-dark transition-all flex flex-col items-center justify-center gap-2 text-text-muted hover:text-action p-5"
-                          >
-                            <span className="w-10 h-10 rounded-full bg-surface dark:bg-surface-dark flex items-center justify-center">
-                              <Plus className="w-5 h-5" />
-                            </span>
-                            <span className="text-xs font-bold">Yeni Kartvizit Ekle</span>
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => navigate('/users')}
+                              className="px-4 py-2 rounded-full bg-surface dark:bg-surface-dark hover:bg-action hover:text-white text-xs font-bold text-text-primary dark:text-text-primary-dark transition-colors whitespace-nowrap shrink-0"
+                            >
+                              Ekip &amp; Davetleri Yönet →
+                            </button>
+                          </div>
                         )}
                       </div>
-                    </section>
-                  );
-                })}
-
-                {cardList.length === 0 && (
-                  <div className="py-20 text-center text-text-muted dark:text-text-muted-dark bg-card dark:bg-card-dark rounded-3xl border-2 border-dashed border-border dark:border-border-dark px-6">
-                    {userRole === 'owner' ? (
-                      <>Henüz kartvizit yok. Başlamak için <strong>"Yeni Kartvizit"</strong> butonuna tıklayın.</>
-                    ) : (
-                      <>Henüz size atanmış bir kartvizit yok. Kurum yöneticiniz sizin için bir kartvizit oluşturduğunda burada görünecektir.</>
-                    )}
-                  </div>
-                )}
-              </div>
+                    );
+                  })()}
               </>
               )}
               </div>
@@ -3085,20 +3255,39 @@ const [settings, setSettings] = useState({
           )}
           <VersionBadge />
           <Modal isOpen={modal.isOpen} onClose={closeModal} type={modal.type} title={modal.title} message={modal.message} onConfirm={modal.onConfirm} confirmText={modal.confirmText} cancelText={modal.cancelText} />
-          <Modal
+          <CreateCardWizardModal
             isOpen={createCardModal.isOpen}
             onClose={handleCreateCardCancel}
-            type="info"
-            title="Yeni Kartvizit Oluştur"
-            message="Yeni kartvizit için kısa bir kullanıcı adı / URL girin (örn. 'ahmet-yilmaz'):"
-            inputLabel="Kartvizit URL"
-            inputPlaceholder="ahmet-yilmaz"
-            urlPreviewPrefix={`${typeof window !== 'undefined' ? window.location.origin : 'https://kardly.site'}/${settings?.org_slug || cardList?.[0]?.orgSlug || 'firma'}/`}
-            inputValue={createCardModal.slug}
-            onInputChange={(value) => setCreateCardModal(prev => ({ ...prev, slug: value }))}
-            onConfirm={handleCreateCardConfirm}
-            confirmText="Oluştur"
-            cancelText="İptal"
+            apiCall={apiCall}
+            orgSlug={settings?.org_slug || cardList?.[0]?.orgSlug || 'firma'}
+            orgName={settings?.default_organisation || ''}
+            branches={dashboardBranches}
+            orgUsers={groupedUsers.filter(u => u.userId).map(u => ({ userId: u.userId, userEmail: u.userEmail, userRole: u.userRole }))}
+            currentUserId={currentUserId}
+            defaultBranchId={createCardModal.branchId || ''}
+            defaultTemplateFn={() => getDefaultTemplate(settings)}
+            cardList={cardList}
+            showAlert={showAlert}
+            onCreated={(newSlug, targetUid, openEditor) => {
+              fetchCardList();
+              refreshDashboardMeta();
+              if (openEditor && newSlug) {
+                handleEdit(newSlug, targetUid);
+              }
+            }}
+          />
+          <CardAssignModal
+            card={assignModalCard}
+            onClose={() => setAssignModalCard(null)}
+            apiCall={apiCall}
+            orgUsers={groupedUsers.filter(u => u.userId).map(u => ({ userId: u.userId, userEmail: u.userEmail, userRole: u.userRole }))}
+            branches={dashboardBranches}
+            orgName={settings?.default_organisation || ''}
+            orgSlug={settings?.org_slug || cardList?.[0]?.orgSlug || ''}
+            onAssigned={() => {
+              fetchCardList();
+              refreshDashboardMeta();
+            }}
           />
         </>
         );

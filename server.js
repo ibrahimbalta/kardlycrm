@@ -4113,6 +4113,8 @@ app.post('/api/invitations/:token/accept', publicReadLimiter, [
                       const parsed = JSON.parse(oc.data || '{}');
                       if ((parsed.contact?.email || '').trim().toLowerCase() === invitation.email.toLowerCase() && oc.user_id !== userId) {
                         await dbRun("UPDATE cards SET user_id = ? WHERE slug = ? AND user_id = ?", [userId, oc.slug, oc.user_id]);
+                        await dbRun("UPDATE leads SET card_user_id = ? WHERE card_slug = ? AND organisation_id = ?", [userId, oc.slug, invitation.organisation_id]);
+                        await dbRun("UPDATE card_events SET card_user_id = ? WHERE card_slug = ? AND organisation_id = ?", [userId, oc.slug, invitation.organisation_id]);
                       }
                     } catch (e) {}
                   }
@@ -5851,6 +5853,172 @@ app.patch('/api/admin/cards/:userId/:slug/status', requireAuth, requireRole('own
     await dbRun("UPDATE cards SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE slug = ? AND user_id = ?", [JSON.stringify(cardData), slug, targetUserId]);
     await invalidatePreviewCache(slug, row.short_code);
     res.json({ success: true, status: cardData.status });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 5b. ASSIGN / CREATE EMPLOYEE LOGIN OR INVITE FOR AN EXISTING CARD (Owners only)
+app.patch('/api/admin/cards/:userId/:slug/assign', requireAuth, requireRole('owner'), apiLimiter, csrfProtection, [
+  param('userId').isUUID(),
+  slugValidation,
+  body('mode').isIn(['existing', 'create_user', 'invite'])
+], handleValidationErrors, async (req, res, next) => {
+  try {
+    const currentOwnerId = req.params.userId;
+    const slug = req.params.slug.toLowerCase();
+    const { mode, targetUserId, email, password, branchId } = req.body;
+
+    const cardRow = await dbGet(
+      `SELECT c.data, c.short_code, u.organisation_id
+       FROM cards c
+       JOIN users u ON c.user_id = u.id
+       WHERE c.slug = ? AND c.user_id = ? AND u.organisation_id = ?`,
+      [slug, currentOwnerId, req.user.organisationId]
+    );
+    if (!cardRow) return res.status(404).json({ error: 'Kartvizit bulunamadı.' });
+
+    let cardData = {};
+    try { cardData = JSON.parse(cardRow.data || '{}'); } catch (e) {}
+    if (!cardData.contact) cardData.contact = {};
+    if (branchId !== undefined) {
+      cardData.branchId = branchId ? parseInt(branchId, 10) || null : null;
+    }
+
+    const moveCardToUser = async (nextUserId) => {
+      await dbRun(
+        "UPDATE cards SET user_id = ?, data = ?, updated_at = CURRENT_TIMESTAMP WHERE slug = ? AND user_id = ?",
+        [nextUserId, JSON.stringify(cardData), slug, currentOwnerId]
+      );
+      await dbRun(
+        "UPDATE leads SET card_user_id = ? WHERE card_slug = ? AND organisation_id = ?",
+        [nextUserId, slug, req.user.organisationId]
+      );
+      await dbRun(
+        "UPDATE card_events SET card_user_id = ? WHERE card_slug = ? AND organisation_id = ?",
+        [nextUserId, slug, req.user.organisationId]
+      );
+      await invalidatePreviewCache(slug, cardRow.short_code);
+    };
+
+    if (mode === 'existing') {
+      if (!targetUserId || !validator.isUUID(String(targetUserId))) {
+        return res.status(400).json({ error: 'Geçerli bir ekip üyesi seçin.' });
+      }
+      const targetUser = await dbGet(
+        "SELECT id, email, role FROM users WHERE id = ? AND organisation_id = ?",
+        [targetUserId, req.user.organisationId]
+      );
+      if (!targetUser) return res.status(404).json({ error: 'Hedef kullanıcı kurumunuzda bulunamadı.' });
+      await moveCardToUser(targetUser.id);
+      return res.json({ success: true, userId: targetUser.id, email: targetUser.email, role: targetUser.role });
+    }
+
+    const emailLower = String(email || '').trim().toLowerCase();
+    if (!isValidEmail(emailLower)) {
+      return res.status(400).json({ error: 'Geçerli bir e-posta adresi girin.' });
+    }
+
+    if (mode === 'create_user') {
+      if (!password || String(password).length < 8) {
+        return res.status(400).json({ error: 'Şifre en az 8 karakter olmalıdır.' });
+      }
+      const existingUser = await dbGet("SELECT id, organisation_id FROM users WHERE email = ?", [emailLower]);
+      if (existingUser) {
+        return res.status(400).json({ error: 'Bu e-posta adresiyle kayıtlı bir kullanıcı zaten mevcut.' });
+      }
+      const newUserId = nodeCrypto.randomUUID();
+      const passwordHash = await bcrypt.hash(String(password), 10);
+      await dbRun(
+        "INSERT INTO users (id, email, password_hash, organisation_id, role, email_verified) VALUES (?, ?, ?, ?, 'member', 0)",
+        [newUserId, emailLower, passwordHash, req.user.organisationId]
+      );
+      cardData.contact.email = emailLower;
+      await moveCardToUser(newUserId);
+      return res.json({ success: true, userId: newUserId, email: emailLower, role: 'member' });
+    }
+
+    // mode === 'invite'
+    const existingUser = await dbGet("SELECT id, organisation_id, role FROM users WHERE email = ?", [emailLower]);
+    if (existingUser) {
+      if (existingUser.organisation_id === req.user.organisationId) {
+        cardData.contact.email = emailLower;
+        await moveCardToUser(existingUser.id);
+        return res.json({ success: true, alreadyRegistered: true, userId: existingUser.id, email: emailLower, role: existingUser.role });
+      }
+      return res.status(400).json({ error: 'Bu e-posta adresi başka bir kurumda zaten kayıtlı.' });
+    }
+
+    cardData.contact.email = emailLower;
+    await dbRun(
+      "UPDATE cards SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE slug = ? AND user_id = ?",
+      [JSON.stringify(cardData), slug, currentOwnerId]
+    );
+    await invalidatePreviewCache(slug, cardRow.short_code);
+
+    const existingInv = await dbGet(
+      "SELECT id, token, status FROM invitations WHERE email = ? AND organisation_id = ? AND status IN ('pending', 'sent') AND expires_at > datetime('now')",
+      [emailLower, req.user.organisationId]
+    );
+    if (existingInv) {
+      return res.json({
+        success: true,
+        invitationId: existingInv.id,
+        status: existingInv.status,
+        invitationUrl: `${APP_URL}/invite/${existingInv.token}`,
+        warning: 'Bu e-posta için zaten aktif bir davet mevcut; aynı davet linki bu kartla eşleştirildi.',
+      });
+    }
+
+    const token = nodeCrypto.randomBytes(32).toString('hex');
+    const invitationId = nodeCrypto.randomUUID();
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7);
+    await dbRun(
+      "INSERT INTO invitations (id, organisation_id, email, token, role, invited_by, expires_at, status) VALUES (?, ?, ?, ?, 'member', ?, ?, 'pending')",
+      [invitationId, req.user.organisationId, emailLower, token, req.user.id, expiresAt.toISOString()]
+    );
+
+    const org = await dbGet("SELECT name FROM organisations WHERE id = ?", [req.user.organisationId]);
+    const orgName = org?.name || 'Kardly.site';
+    const invitationUrl = `${APP_URL}/invite/${token}`;
+    const mailer = await getActiveMailTransport();
+    let emailStatus = mailer.configured ? 'sent' : 'pending';
+    let emailError = mailer.configured ? null : 'SMTP is not configured';
+    try {
+      if (mailer.transporter) {
+        const safeOrgName = escapeXml(orgName);
+        const safeInviteUrl = escapeXml(invitationUrl);
+        await mailer.transporter.sendMail({
+          from: mailer.from,
+          to: emailLower,
+          subject: `${orgName} — Kardly.site Dijital Kartvizit & Panel Davetiyesi`,
+          text: `${orgName} ekibindeki dijital kartvizitiniz hazır! Şifrenizi belirleyip panelinize giriş yapmak için tıklayın: ${invitationUrl} (7 gün geçerlidir).`,
+          html: `
+            <h2>${safeOrgName} ekibine davet edildiniz</h2>
+            <p>Kardly.site üzerinde dijital kartvizitiniz oluşturuldu. Şifrenizi belirleyip kartvizit ve lead panelinize girmek için aşağıdaki bağlantıya tıklayın:</p>
+            <p><a href="${safeInviteUrl}" style="background-color: #F43F7A; color: white; padding: 10px 20px; text-decoration: none; border-radius: 8px; display: inline-block;">Daveti Kabul Et</a></p>
+            <p>Bu davetiye 7 gün geçerlidir.</p>
+          `
+        });
+      }
+    } catch (e) {
+      emailStatus = 'failed';
+      emailError = e.message;
+    }
+    await dbRun("UPDATE invitations SET status = ? WHERE id = ?", [emailStatus, invitationId]);
+
+    return res.json({
+      success: true,
+      invitationId,
+      status: emailStatus,
+      invitationUrl,
+      ...(emailStatus !== 'sent' && {
+        warning: emailStatus === 'pending'
+          ? 'Kart davetle eşleştirildi. E-posta sunucusu tanımlı olmadığı için alttaki davet linkini kopyalayıp çalışana gönderebilirsiniz.'
+          : `Kart eşleştirildi ancak e-posta gönderilemedi (${emailError}). Alttaki davet linkini kopyalayıp doğrudan iletebilirsiniz.`,
+      }),
+    });
   } catch (err) {
     next(err);
   }
