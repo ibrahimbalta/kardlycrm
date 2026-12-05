@@ -844,9 +844,25 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
             <div className="bg-card dark:bg-card-dark rounded-2xl border border-border dark:border-border-dark p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-extrabold">E-Posta (SMTP) Ayarları</h2>
+                  <h2 className="text-base font-extrabold">E-Posta (SMTP / HTTPS API) Ayarları</h2>
                   <p className="text-xs text-text-muted mt-0.5">
-                    Şifre sıfırlama bağlantıları, ekip davetiyeleri ve lead bildirimleri bu SMTP sunucusu üzerinden gönderilir.
+                    VPS port engeliniz varsa{' '}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPaySettings((p) => ({
+                          ...p,
+                          smtp_host: 'api.brevo.com',
+                          smtp_port: '443',
+                          smtp_secure: true,
+                          smtp_user: 'brevo-api',
+                        }))
+                      }
+                      className="text-action font-extrabold underline"
+                    >
+                      Brevo HTTPS API (443 Port Engelsiz)
+                    </button>{' '}
+                    seçip şifre kutusuna Brevo <strong>API Key (xkeysib-...)</strong> yapıştırabilirsiniz.
                   </p>
                 </div>
                 <span

@@ -6190,6 +6190,22 @@ async function getPlatformSettingsMap() {
   return map;
 }
 
+function parseFromAddress(rawFrom = '', fallbackEmail = 'noreply@kardly.site') {
+  const str = String(rawFrom || '').trim();
+  const bracketMatch = str.match(/^(.*)<([^<>@\s]+@[^<>@\s]+)>$/);
+  if (bracketMatch) {
+    return {
+      name: bracketMatch[1].replace(/^["']|["']$/g, '').trim() || 'Kardly.site',
+      email: bracketMatch[2].trim(),
+    };
+  }
+  const emailOnly = str.match(/([^\s<>]+@[^\s<>]+)/);
+  return {
+    name: 'Kardly.site',
+    email: emailOnly ? emailOnly[1].trim() : fallbackEmail,
+  };
+}
+
 async function getSmtpConfig() {
   const map = await getPlatformSettingsMap();
   const host = (map.smtp_host || SMTP_HOST || '').trim();
@@ -6197,13 +6213,83 @@ async function getSmtpConfig() {
   const secure = map.smtp_secure !== undefined ? map.smtp_secure === 'true' : SMTP_SECURE;
   const user = (map.smtp_user || SMTP_USER || '').trim();
   const pass = (map.smtp_password || SMTP_PASSWORD || '').trim();
-  const from = (map.smtp_from || SMTP_FROM || user || 'noreply@kardly.site').trim();
-  const configured = Boolean(host && user && pass);
-  return { configured, host, port, secure, user, pass, from };
+  const from = (map.smtp_from || SMTP_FROM || (user.includes('@') ? user : '') || 'noreply@kardly.site').trim();
+  const isBrevoApi = /^xkeysib-/i.test(pass) || host.toLowerCase() === 'api.brevo.com';
+  const isResendApi = /^re_/i.test(pass) || host.toLowerCase() === 'api.resend.com';
+  const configured = isBrevoApi || isResendApi
+    ? Boolean(pass && from)
+    : Boolean(host && user && pass);
+  return { configured, host, port, secure, user, pass, from, isBrevoApi, isResendApi };
 }
 
 async function getActiveMailTransport() {
   const cfg = await getSmtpConfig();
+  if (cfg.configured && cfg.isBrevoApi) {
+    return {
+      configured: true,
+      from: cfg.from,
+      transporter: {
+        sendMail: async (mailOptions) => {
+          const sender = parseFromAddress(mailOptions.from || cfg.from);
+          const toList = (Array.isArray(mailOptions.to) ? mailOptions.to : [mailOptions.to])
+            .filter(Boolean)
+            .map((addr) => {
+              const p = parseFromAddress(addr, addr);
+              return { email: p.email };
+            });
+          const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: {
+              'accept': 'application/json',
+              'content-type': 'application/json',
+              'api-key': cfg.pass,
+            },
+            body: JSON.stringify({
+              sender,
+              to: toList,
+              subject: mailOptions.subject || 'Kardly.site',
+              htmlContent: mailOptions.html || undefined,
+              textContent: mailOptions.text || undefined,
+            }),
+          });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(json.message || json.code || `Brevo API HTTP ${res.status}`);
+          }
+          return { messageId: json.messageId || 'brevo-api' };
+        },
+      },
+    };
+  }
+  if (cfg.configured && cfg.isResendApi) {
+    return {
+      configured: true,
+      from: cfg.from,
+      transporter: {
+        sendMail: async (mailOptions) => {
+          const res = await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'authorization': `Bearer ${cfg.pass}`,
+            },
+            body: JSON.stringify({
+              from: mailOptions.from || cfg.from,
+              to: Array.isArray(mailOptions.to) ? mailOptions.to : [mailOptions.to],
+              subject: mailOptions.subject || 'Kardly.site',
+              html: mailOptions.html || undefined,
+              text: mailOptions.text || undefined,
+            }),
+          });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(json.message || json.name || `Resend API HTTP ${res.status}`);
+          }
+          return { messageId: json.id || 'resend-api' };
+        },
+      },
+    };
+  }
   if (cfg.configured) {
     const resolvedSecure = cfg.port === 465 ? true : (cfg.port === 587 ? false : cfg.secure);
     const cleanedPass = cfg.host.toLowerCase().includes('gmail')

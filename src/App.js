@@ -5802,6 +5802,15 @@ function UserManagementView({ apiCall, userRole, onBack, showAlert, showConfirm 
                     {copiedInvitationId === 'new' ? <><Check className="w-4 h-4" /> Kopyalandı</> : <><Copy className="w-4 h-4" /> Kopyala</>}
                   </button>
                 </div>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(`Merhaba, Kardly.site dijital kartvizit ekibine katılmak için davet bağlantınız (7 gün geçerli):\n${createdInviteUrl}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>WhatsApp ile Davet Gönder</span>
+                </a>
               </div>
             ) : (
               <div className="space-y-4">
