@@ -6992,6 +6992,66 @@ app.get('/api/health', async (req, res) => {
 // Error handling middleware (must be last)
 app.use(errorHandler);
 
+function stripDefaultShareMeta(html) {
+  return html
+    .replace(/<title>.*?<\/title>/gi, '')
+    .replace(/<meta[^>]+name=["']description["'][^>]*>\s*/gi, '')
+    .replace(/<meta[^>]+property=["']og:[^"']+["'][^>]*>\s*/gi, '')
+    .replace(/<meta[^>]+name=["']twitter:[^"']+["'][^>]*>\s*/gi, '');
+}
+
+async function injectOrgMiniSiteMetaTags(html, orgSlug, subPath) {
+  const orgRow = await new Promise((resolve) => {
+    db.get("SELECT id, name, slug FROM organisations WHERE LOWER(slug) = LOWER(?) LIMIT 1", [orgSlug], (err, row) => {
+      resolve(err ? null : row);
+    });
+  });
+  if (!orgRow) return html;
+
+  const brandSetting = await new Promise((resolve) => {
+    db.get("SELECT value FROM organisation_settings WHERE organisation_id = ? AND key = 'company_name' LIMIT 1", [orgRow.id], (err, row) => {
+      resolve(!err && row?.value ? row.value : '');
+    });
+  });
+
+  const orgName = escapeXml(brandSetting || orgRow.name || orgSlug);
+  const pageTitle = `${orgName} — Kurumsal İletişim & Ekip Rehberi | Kardly.site`;
+  const description = `${orgName} resmi kurumsal dijital kartvizit rehberi, şube konumları ve tek tık iletişim kanalları.`;
+  const pageUrl = `${APP_URL}/${orgRow.slug || orgSlug}/${subPath}`;
+  const ogImg = `${APP_URL}/graphics/og-share.png`;
+
+  html = stripDefaultShareMeta(html);
+  const metaTags = `
+        <title>${pageTitle}</title>
+        <meta name="description" content="${description}">
+        <meta property="og:site_name" content="Kardly.site">
+        <meta property="og:url" content="${escapeXml(pageUrl)}">
+        <meta property="og:title" content="${pageTitle}">
+        <meta property="og:description" content="${description}">
+        <meta property="og:image" content="${escapeXml(ogImg)}">
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+        <meta property="og:image:type" content="image/png">
+        <meta property="og:type" content="website">
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:title" content="${pageTitle}">
+        <meta name="twitter:description" content="${description}">
+        <meta name="twitter:image" content="${escapeXml(ogImg)}">
+      `;
+  return html.replace('</head>', metaTags + '</head>');
+}
+
+function finalizeDefaultShareMeta(html, req) {
+  const origin = APP_URL || `${req.protocol}://${req.get('host')}`;
+  const absOgImg = `${origin}/graphics/og-share.png`;
+  const canonicalUrl = `${origin}${req.path === '/' ? '' : req.path}`;
+  html = html.replace(/content="[^"]*\/graphics\/og-share\.png"/gi, `content="${escapeXml(absOgImg)}"`);
+  if (!/<meta[^>]+property=["']og:url["']/i.test(html)) {
+    html = html.replace('</head>', `<meta property="og:url" content="${escapeXml(canonicalUrl)}" /></head>`);
+  }
+  return html;
+}
+
 // Helper function to inject meta tags for social media sharing
 async function injectMetaTags(html, cardIdentifier, displayIdentifier) {
   // cardIdentifier is what we use for lookups
@@ -7052,24 +7112,21 @@ async function injectMetaTags(html, cardIdentifier, displayIdentifier) {
     // Privacy Leak Fix: "Block Robots" mode completely hides user identity
     if (privacy.blockRobots) {
       const robotsMeta = `
-        <title>Private Card</title>
+        <title>Gizli Kartvizit | Kardly.site</title>
         <meta name="robots" content="noindex, nofollow">
         <meta name="googlebot" content="noindex, nofollow">
       `;
-      // Remove existing title tag to prevent duplicates
-      html = html.replace(/<title>.*?<\/title>/i, '');
-      // Insert before closing head tag
+      html = stripDefaultShareMeta(html);
       return html.replace('</head>', robotsMeta + '</head>');
     }
 
     // Privacy Check: Don't expose preview for cards requiring interaction
     if (privacy.requireInteraction || privacy.clientSideObfuscation) {
       const privateMeta = `
-        <title>Card Preview</title>
+        <title>Kartvizit Önizleme | Kardly.site</title>
         <meta name="robots" content="noindex, follow">
       `;
-      // Remove existing title tag to prevent duplicates
-      html = html.replace(/<title>.*?<\/title>/i, '');
+      html = stripDefaultShareMeta(html);
       return html.replace('</head>', privateMeta + '</head>');
     }
 
@@ -7078,8 +7135,10 @@ async function injectMetaTags(html, cardIdentifier, displayIdentifier) {
     const lastName = escapeXml(cardData.personal?.lastName || '');
     const title = escapeXml(cardData.personal?.title || '');
     const company = escapeXml(cardData.personal?.company || '');
-    const fullName = `${firstName} ${lastName}`.trim();
-    const description = title ? `${title} at ${company}` : company || 'Digital Business Card';
+    const fullName = `${firstName} ${lastName}`.trim() || company || 'Kardly.site Kartvizit';
+    const description = title
+      ? (company ? `${title} • ${company} — Dijital Kartvizit` : `${title} — Dijital Kartvizit`)
+      : (company ? `${company} — Dijital Kartvizit` : 'Kardly.site Dijital Kartvizit');
 
     // Construct preview image URL with cache-busting timestamp
     // Use short_code if available (globally unique), otherwise use the identifier
@@ -7091,12 +7150,14 @@ async function injectMetaTags(html, cardIdentifier, displayIdentifier) {
     // Construct canonical URL for og:url
     const cardUrl = `${APP_URL}/${displayIdentifier}`;
 
+    html = stripDefaultShareMeta(html);
     const metaTags = `
-        <title>${fullName} - Digital Business Card</title>
+        <title>${fullName} — Dijital Kartvizit | Kardly.site</title>
         <meta name="apple-mobile-web-app-title" content="${fullName || 'Kardly.site'}">
         <meta name="description" content="${description}">
+        <meta property="og:site_name" content="Kardly.site">
         <meta property="og:url" content="${escapeXml(cardUrl)}">
-        <meta property="og:title" content="${fullName}">
+        <meta property="og:title" content="${fullName} — Dijital Kartvizit">
         <meta property="og:description" content="${description}">
         <meta property="og:image" content="${escapeXml(previewUrl)}">
         <meta property="og:image:width" content="1200">
@@ -7104,14 +7165,11 @@ async function injectMetaTags(html, cardIdentifier, displayIdentifier) {
         <meta property="og:image:type" content="image/png">
         <meta property="og:type" content="profile">
         <meta name="twitter:card" content="summary_large_image">
-        <meta name="twitter:title" content="${fullName}">
+        <meta name="twitter:title" content="${fullName} — Dijital Kartvizit">
         <meta name="twitter:description" content="${description}">
         <meta name="twitter:image" content="${escapeXml(previewUrl)}">
         <meta name="robots" content="index, follow">
       `;
-
-    // Remove existing title tag to prevent duplicates
-    html = html.replace(/<title>.*?<\/title>/i, '');
 
     return html.replace('</head>', metaTags + '</head>');
   } catch (err) {
@@ -7146,7 +7204,11 @@ app.get('*', publicReadLimiter, async (req, res, next) => {
       const shortCode = pathParts[0];
       html = await injectMetaTags(html, shortCode, shortCode);
     }
-    // Pattern 2: Organization-scoped /{orgSlug}/{cardSlug}
+    // Pattern 2a: Corporate Mini-Site /{orgSlug}/kurum or /{orgSlug}/ekip
+    else if (pathParts.length === 2 && ['kurum', 'ekip'].includes(pathParts[1].toLowerCase())) {
+      html = await injectOrgMiniSiteMetaTags(html, pathParts[0], pathParts[1].toLowerCase());
+    }
+    // Pattern 2b: Organization-scoped /{orgSlug}/{cardSlug}
     else if (pathParts.length === 2) {
       const [orgSlug, cardSlug] = pathParts;
       // Look up by org + card slug combination
@@ -7157,6 +7219,9 @@ app.get('*', publicReadLimiter, async (req, res, next) => {
       const slug = pathParts[0];
       html = await injectMetaTags(html, slug, slug);
     }
+
+    // Ensure absolute og:image & og:url on general/fallback pages
+    html = finalizeDefaultShareMeta(html, req);
 
     // Inject nonce into script tags (case-insensitive to catch all variants)
     html = html.replace(
