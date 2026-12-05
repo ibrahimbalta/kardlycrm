@@ -3636,7 +3636,7 @@ app.post('/api/admin/users', requireAuth, requireRole('owner'), apiLimiter, csrf
   db.get("SELECT id FROM users WHERE email = ?", [email.toLowerCase()], async (err, existingUser) => {
     if (err) return next(err);
     if (existingUser) {
-      return res.status(400).json({ error: 'User with this email already exists' });
+      return res.status(400).json({ error: 'Bu e-posta adresiyle kayıtlı bir kullanıcı zaten mevcut.' });
     }
 
     // Check if ACTIVE invitation exists (pending/sent, not expired)
@@ -3852,7 +3852,7 @@ app.post('/api/admin/invitations', requireAuth, requireRole('owner'), apiLimiter
     });
 
     if (existingUser) {
-      return res.status(400).json({ error: 'User with this email already exists' });
+      return res.status(400).json({ error: 'Bu e-posta adresiyle kayıtlı bir kullanıcı zaten mevcut.' });
     }
 
     // Check if ACTIVE invitation exists (pending/sent, not expired)
@@ -3994,7 +3994,7 @@ app.get('/api/invitations/:token', publicReadLimiter, [
         return res.status(400).json({ error: 'Invitation has already been accepted' });
       }
       if (new Date(invitation.expires_at) < new Date()) {
-        return res.status(400).json({ error: 'Invitation has expired' });
+        return res.status(400).json({ error: 'Davetiyenin süresi dolmuş.' });
       }
       res.json({
         email: invitation.email,
@@ -4027,14 +4027,14 @@ app.post('/api/invitations/:token/accept', publicReadLimiter, [
         return res.status(400).json({ error: 'Invitation has already been accepted' });
       }
       if (new Date(invitation.expires_at) < new Date()) {
-        return res.status(400).json({ error: 'Invitation has expired' });
+        return res.status(400).json({ error: 'Davetiyenin süresi dolmuş.' });
       }
       
       // Check if user already exists
       db.get("SELECT id FROM users WHERE email = ?", [invitation.email], async (err, existingUser) => {
         if (err) return next(err);
         if (existingUser) {
-          return res.status(400).json({ error: 'User with this email already exists' });
+          return res.status(400).json({ error: 'Bu e-posta adresiyle kayıtlı bir kullanıcı zaten mevcut.' });
         }
         
         // Create user
@@ -4248,7 +4248,7 @@ app.post('/api/admin/invitations/:invitationId/retry', requireAuth, requireRole(
 
     // Check if expired
     if (new Date(invitation.expires_at) < new Date()) {
-      return res.status(400).json({ error: 'Invitation has expired. Please delete and create a new one.' });
+      return res.status(400).json({ error: 'Davetiyenin süresi dolmuş. Lütfen eski davetiyeyi silip yenisini oluşturun.' });
     }
 
     // Attempt to send email using live SMTP config
