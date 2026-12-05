@@ -96,9 +96,9 @@ export function LeadCaptureModal({
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in">
-      <div className="w-full max-w-md rounded-3xl bg-card dark:bg-card-dark border border-border dark:border-border-dark shadow-2xl overflow-hidden">
+  const modalContent = (
+    <div className="fixed inset-0 z-[9995] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#141936] border border-border dark:border-border-dark shadow-2xl">
         <div
           className="px-6 py-4 text-white flex items-center justify-between"
           style={{ backgroundColor: accentColor }}
@@ -270,6 +270,11 @@ export function LeadCaptureModal({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return ReactDOM.createPortal(modalContent, document.body);
+  }
+  return modalContent;
 }
 
 /* ==========================================================================

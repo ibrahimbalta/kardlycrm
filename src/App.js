@@ -1040,22 +1040,28 @@ const [settings, setSettings] = useState({
       setView('admin-verify-email');
       document.title = "Verify Email";
     } else if (path === '/account') {
-      setView('account-settings');
+      setView('loading');
       fetchCsrfToken();
       checkAuth().then((authResult) => {
         if (!authResult.isAuthenticated) {
           navigate('/login', { replace: true });
+        } else {
+          setView('account-settings');
         }
       }).catch(() => {
         navigate('/login', { replace: true });
       });
     } else if (path === '/settings') {
-      setView('admin-settings');
+      setView('loading');
       fetchCsrfToken();
       checkAuth().then((authResult) => {
         if (!authResult.isAuthenticated) {
           navigate('/login', { replace: true });
+        } else {
+          setView('admin-settings');
         }
+      }).catch(() => {
+        navigate('/login', { replace: true });
       });
     } else if (path === '/super-admin') {
       setView('loading');
@@ -1073,12 +1079,16 @@ const [settings, setSettings] = useState({
         navigate('/login', { replace: true });
       });
     } else if (path === '/users') {
-      setView('user-management');
+      setView('loading');
       fetchCsrfToken();
       checkAuth().then((authResult) => {
         if (!authResult.isAuthenticated) {
           navigate('/login', { replace: true });
+        } else {
+          setView('user-management');
         }
+      }).catch(() => {
+        navigate('/login', { replace: true });
       });
     } else if (path === '/') {
       fetchCsrfToken();
@@ -4671,39 +4681,42 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
     reorderLinks(oldIndex, newIndex);
   };
 
+  const resolvedEditorOrgSlug = settings?.org_slug || (cardList || []).find(c => c.slug === slug)?.orgSlug || cardList?.[0]?.orgSlug || '';
+  const editorCardPath = slug ? (resolvedEditorOrgSlug ? `/${resolvedEditorOrgSlug}/${slug}` : `/${slug}`) : '';
+
   return (
     <div className="min-h-screen bg-main dark:bg-main-dark bg-main-texture flex flex-col lg:flex-row">
       <div className="w-full lg:w-1/2 bg-card dark:bg-card-dark border-r border-border dark:border-border-dark h-auto lg:h-screen overflow-y-auto flex flex-col">
-        <div className="p-4 sm:p-6 border-b border-border-subtle dark:border-border-dark flex items-center justify-between gap-2 bg-card dark:bg-card-dark sticky top-0 z-10">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+        <div className="px-3.5 py-3 sm:px-5 sm:py-4 border-b border-border-subtle dark:border-border-dark flex items-center justify-between gap-2 bg-card dark:bg-card-dark sticky top-0 z-10">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
              <button
                type="button"
                onClick={onBack}
                title="Yönetim Paneline Dön"
                className="inline-flex items-center gap-1 px-2.5 py-1.5 shrink-0 bg-surface dark:bg-surface-dark hover:opacity-85 rounded-full text-xs font-bold text-text-primary dark:text-text-primary-dark border border-border dark:border-border-dark transition-opacity"
              >
-               <ArrowLeft className="w-4 h-4 text-action" />
+               <ArrowLeft className="w-3.5 h-3.5 text-action" />
                <span className="hidden sm:inline">Panelim</span>
              </button>
              <div className="min-w-0 flex-1">
-               <h1 className="text-base sm:text-xl font-bold text-text-primary dark:text-text-primary-dark truncate">Düzenleniyor: {slug}</h1>
-               {slug && (
+               <h1 className="text-sm sm:text-base font-bold text-text-primary dark:text-text-primary-dark truncate">Düzenleniyor: {slug}</h1>
+               {editorCardPath && (
                  <a
-                   href={settings?.org_slug ? `/${settings.org_slug}/${slug}` : `/${slug}`}
+                   href={editorCardPath}
                    target="_blank"
                    rel="noopener noreferrer"
                    className="block text-[11px] font-mono text-action hover:underline truncate"
                  >
-                   {typeof window !== 'undefined' ? window.location.origin : ''}{settings?.org_slug ? `/${settings.org_slug}/${slug}` : `/${slug}`}
+                   {typeof window !== 'undefined' ? window.location.origin : ''}{editorCardPath}
                  </a>
                )}
              </div>
           </div>
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {onAccount && (
               <button
                 onClick={onAccount}
-                className="px-2.5 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-medium text-text-muted dark:text-text-muted-dark bg-card dark:bg-card-dark border border-border dark:border-border-dark hover:bg-surface dark:hover:bg-surface-dark transition-colors whitespace-nowrap"
+                className="px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-medium text-text-muted dark:text-text-muted-dark bg-card dark:bg-card-dark border border-border dark:border-border-dark hover:bg-surface dark:hover:bg-surface-dark transition-colors whitespace-nowrap"
               >
                 Hesabım
               </button>
@@ -4711,7 +4724,7 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
             {onLogout && (
               <button
                 onClick={onLogout}
-                className="px-2.5 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-medium text-text-muted dark:text-text-muted-dark bg-card dark:bg-card-dark border border-border dark:border-border-dark hover:bg-surface dark:hover:bg-surface-dark transition-colors whitespace-nowrap"
+                className="px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-medium text-text-muted dark:text-text-muted-dark bg-card dark:bg-card-dark border border-border dark:border-border-dark hover:bg-surface dark:hover:bg-surface-dark transition-colors whitespace-nowrap"
               >
                 Çıkış
               </button>
@@ -4719,7 +4732,7 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
             <button
               onClick={onSave}
               disabled={isSaving}
-              className="px-3.5 sm:px-5 py-2 bg-confirm dark:bg-confirm-dark text-confirm-text dark:text-confirm-text-dark rounded-full text-xs sm:text-sm font-bold flex items-center gap-1.5 hover:bg-confirm-hover dark:hover:bg-confirm-hover-dark transition-colors disabled:opacity-50 whitespace-nowrap"
+              className="px-3 sm:px-4 py-1.5 bg-confirm dark:bg-confirm-dark text-confirm-text dark:text-confirm-text-dark rounded-full text-xs font-bold flex items-center gap-1.5 hover:bg-confirm-hover dark:hover:bg-confirm-hover-dark transition-colors disabled:opacity-50 whitespace-nowrap"
             >
               {isSaving ? (
                 <RefreshCw className="w-4 h-4 animate-spin" />
@@ -4734,7 +4747,7 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
         </div>
 
         <div className="flex-1 p-4 sm:p-6 space-y-6 sm:space-y-8 min-w-0">
-            <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-1 p-1 bg-surface dark:bg-surface-dark rounded-input mb-6">
+            <div className="flex flex-wrap gap-1.5 p-1.5 bg-surface dark:bg-surface-dark rounded-input mb-6">
               {[
                 {id:'details',label:'Bilgiler'},
                 {id:'business',label:'İş & İmza'},
@@ -4748,7 +4761,7 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
                   key={tab}
                   type="button"
                   onClick={() => setActiveTab(tab)}
-                  className={`${tab === 'leads' ? 'col-span-3 sm:col-span-1' : ''} sm:flex-1 py-2 px-1.5 sm:px-2 text-xs sm:text-sm font-semibold rounded-button transition-all truncate inline-flex items-center justify-center gap-1 ${
+                  className={`py-2 px-3 text-xs sm:text-sm font-semibold rounded-button transition-all whitespace-nowrap inline-flex items-center justify-center gap-1.5 ${
                     activeTab === tab
                       ? 'bg-card dark:bg-card-dark shadow text-text-primary dark:text-text-primary-dark'
                       : tab === 'leads'

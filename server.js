@@ -82,7 +82,9 @@ if (missingEnvVars.length > 0) {
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
-const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',') : ['http://localhost:3000', 'http://localhost:8095'];
+const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS
+  ? process.env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean)
+  : ['http://localhost:3000', 'http://localhost:8095'];
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
 // Email configuration
@@ -911,22 +913,41 @@ app.use((req, res, next) => {
   });
 });
 
-// CORS configuration
-app.use(cors({
-  origin: function (origin, callback) {
-    // Allow requests with no origin (mobile apps, Postman, etc.) in development
-    if (!origin && NODE_ENV === 'development') {
-      return callback(null, true);
+// CORS configuration (automatically permits same-origin requests including APP_URL & custom domains)
+let appUrlOrigin = '';
+try {
+  if (APP_URL) appUrlOrigin = new URL(APP_URL).origin;
+} catch (e) {}
+
+app.use(cors((req, callback) => {
+  const origin = req.headers.origin;
+  if (!origin) {
+    return callback(null, {
+      origin: NODE_ENV === 'development',
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token']
+    });
+  }
+
+  let isSameHost = false;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const reqHost = (req.headers['x-forwarded-host'] || req.headers.host || '').toString().split(',')[0].trim().toLowerCase();
+    if (reqHost && originHost === reqHost) {
+      isSameHost = true;
     }
-    if (!origin || ALLOWED_ORIGINS.includes(origin)) {
-      callback(null, true);
-    } else {
-      callback(new Error('Not allowed by CORS'));
-    }
-  },
-  credentials: true,
-  methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token']
+  } catch (e) {}
+
+  if (isSameHost || ALLOWED_ORIGINS.includes(origin) || (appUrlOrigin && origin === appUrlOrigin)) {
+    return callback(null, {
+      origin: true,
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token']
+    });
+  }
+  return callback(new Error('Not allowed by CORS'));
 }));
 
 // Body parsing
@@ -1415,7 +1436,7 @@ app.get('/api/setup/status', apiLimiter, (req, res, next) => {
     });
   }
 
-  db.get("SELECT COUNT(*) as count FROM users", [], (err, row) => {
+  db.get("SELECT COUNT(*) as count FROM users WHERE COALESCE(role, '') != 'super_admin'", [], (err, row) => {
     if (err) return next(err);
     res.json({
       setupComplete: row.count > 0,
@@ -1443,8 +1464,8 @@ app.post('/api/setup/initialize', apiLimiter, csrfProtection, [
   }),
   body('adminPassword').isLength({ min: 8 }).withMessage('Password must be at least 8 characters')
 ], handleValidationErrors, async (req, res, next) => {
-  // Only allow setup if no users exist
-  db.get("SELECT COUNT(*) as count FROM users", [], async (err, row) => {
+  // Only allow setup if no non-superadmin users exist
+  db.get("SELECT COUNT(*) as count FROM users WHERE COALESCE(role, '') != 'super_admin'", [], async (err, row) => {
     if (err) return next(err);
     if (row.count > 0) {
       return res.status(403).json({ error: 'Setup already completed' });

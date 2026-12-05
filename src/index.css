@@ -2,6 +2,22 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Default Kardly theme CSS variable fallbacks before JS hydration */
+:root {
+  --color-main-light: #FDFBFF;
+  --color-main-dark: #0B0E22;
+  --color-card-light: #FFFFFF;
+  --color-card-dark: #141936;
+  --color-surface-light: #F6F1FA;
+  --color-surface-dark: #1E254B;
+  --color-action-light: #F43F7A;
+  --color-action-dark: #F43F7A;
+  --color-text-primary-light: #111633;
+  --color-text-primary-dark: #F8FAFC;
+  --color-border-light: #EDE5F5;
+  --color-border-dark: #252D58;
+}
+
 /* Basic page defaults */
 *, *::before, *::after {
   box-sizing: border-box;
@@ -95,13 +111,13 @@ body > * {
   mix-blend-mode: var(--texture-main-blend-dark, overlay);
 }
 
-/* Ensure cards, surfaces, and other content sit above the texture */
-.bg-card,
-.bg-card-dark,
-.bg-surface,
-.bg-surface-dark,
-[class*="bg-card"],
-[class*="bg-surface"] {
+/* Ensure cards, surfaces, and other static content sit above the texture without breaking sticky/fixed positioning */
+.bg-card:not(.sticky):not(.fixed):not(.absolute),
+.bg-card-dark:not(.sticky):not(.fixed):not(.absolute),
+.bg-surface:not(.sticky):not(.fixed):not(.absolute),
+.bg-surface-dark:not(.sticky):not(.fixed):not(.absolute),
+[class*="bg-card"]:not(.sticky):not(.fixed):not(.absolute),
+[class*="bg-surface"]:not(.sticky):not(.fixed):not(.absolute) {
   position: relative;
   z-index: 1;
 }
