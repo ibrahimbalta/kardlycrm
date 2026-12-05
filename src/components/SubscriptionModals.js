@@ -8,13 +8,13 @@ import { DEFAULT_PLANS, formatTry } from '../plans';
 
 export function BillingCheckoutModal({
   plan,
-  initialCycle = 'monthly',
+  initialCycle = 'yearly',
   apiCall,
   showAlert,
   onClose,
   onSuccess,
 }) {
-  const [cycle, setCycle] = useState(initialCycle === 'yearly' ? 'yearly' : 'monthly');
+  const [cycle, setCycle] = useState('yearly');
   const [method, setMethod] = useState('bank_transfer');
   const [paytrEnabled, setPaytrEnabled] = useState(false);
   const [bankInfo, setBankInfo] = useState({
@@ -141,7 +141,7 @@ export function BillingCheckoutModal({
           </div>
         ) : (
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
-          {Number(plan.price_monthly || 0) > 0 && (
+          {Number(plan.price_yearly || 0) > 0 && Number(plan.price_monthly || 0) > 0 && Number(plan.price_monthly) !== Number(plan.price_yearly) && (
             <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark">
               <button
                 type="button"
@@ -170,9 +170,12 @@ export function BillingCheckoutModal({
 
           <div className="p-4 rounded-2xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark flex items-center justify-between">
             <div>
-              <div className="text-xs text-text-muted dark:text-text-muted-dark">Ödenecek Tutar</div>
+              <div className="text-xs text-text-muted dark:text-text-muted-dark">
+                {Number(amount) > 0 ? 'Ödenecek Tutar (Yıllık — 365 Gün)' : 'Paket Ücreti'}
+              </div>
               <div className="text-2xl font-black text-text-primary dark:text-text-primary-dark mt-0.5">
                 {formatTry(amount)}
+                {Number(amount) > 0 && <span className="text-xs font-semibold text-text-muted ml-1">/ yıl</span>}
               </div>
               <div className="text-[11px] text-text-muted mt-0.5">
                 Kota: {plan.max_cards >= 9999 ? 'Sınırsız' : plan.max_cards} Kartvizit • {plan.max_branches >= 999 ? 'Sınırsız' : plan.max_branches} Şube
@@ -315,7 +318,7 @@ export function SubscriptionSettingsSection({
   initialCheckoutCycle = 'monthly',
 }) {
   const [plans, setPlans] = useState(DEFAULT_PLANS);
-  const [cycle, setCycle] = useState(initialCheckoutCycle === 'yearly' ? 'yearly' : 'monthly');
+  const cycle = 'yearly';
   const [checkoutPlan, setCheckoutPlan] = useState(null);
   const [orders, setOrders] = useState([]);
   const [autoOpened, setAutoOpened] = useState(false);
@@ -324,7 +327,7 @@ export function SubscriptionSettingsSection({
     fetch('/api/plans')
       .then((r) => (r.ok ? r.json() : null))
       .then((list) => {
-        if (Array.isArray(list) && list.length > 0) setPlans(list);
+        if (Array.isArray(list) && list.length > 0) setPlans(list.filter((p) => p.plan_key !== 'starter'));
       })
       .catch(() => {});
 
@@ -352,18 +355,18 @@ export function SubscriptionSettingsSection({
   useEffect(() => {
     if (!autoOpened && initialCheckoutPlan && plans.length > 0) {
       const target = plans.find((p) => p.plan_key === initialCheckoutPlan);
-      if (target && target.plan_key !== (settings?.plan || 'starter')) {
+      if (target && target.plan_key !== (settings?.plan === 'enterprise' ? 'enterprise' : 'team')) {
         setCheckoutPlan(target);
       }
       setAutoOpened(true);
     }
   }, [initialCheckoutPlan, plans, settings?.plan, autoOpened]);
 
-  const currentPlanKey = settings?.plan || 'starter';
+  const currentPlanKey = settings?.plan === 'enterprise' ? 'enterprise' : 'team';
   const currentPlanObj = plans.find((p) => p.plan_key === currentPlanKey) || plans[0];
-  const usage = settings?._usage || { cardCount: 0, branchCount: 0, limits: { cards: 3, branches: 1 } };
-  const maxCards = Number(usage.limits?.cards || currentPlanObj?.max_cards || 3);
-  const maxBranches = Number(usage.limits?.branches || currentPlanObj?.max_branches || 1);
+  const usage = settings?._usage || { cardCount: 0, branchCount: 0, limits: { cards: 50, branches: 10 } };
+  const maxCards = Number(usage.limits?.cards || currentPlanObj?.max_cards || 50);
+  const maxBranches = Number(usage.limits?.branches || currentPlanObj?.max_branches || 10);
   const cardPct = maxCards >= 9999 ? 10 : Math.min(100, Math.round((usage.cardCount / Math.max(1, maxCards)) * 100));
   const branchPct = maxBranches >= 999 ? 10 : Math.min(100, Math.round((usage.branchCount / Math.max(1, maxBranches)) * 100));
   const pendingOrder = settings?._pendingOrder;
@@ -377,30 +380,12 @@ export function SubscriptionSettingsSection({
             <span>Abonelik Paketi, Kota &amp; Ödeme</span>
           </h2>
           <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
-            Anasayfadaki paketlerden birini seçip ödeme yaptığınızda kartvizit ve şube kotanız anında aktifleşir.
+            Ekip paketi tamamen ücretsizdir. Sınırsız kartvizit/şube ve özel alan adı için yıllık Kurumsal pakete geçebilirsiniz.
           </p>
         </div>
-
-        <div className="inline-flex items-center p-1 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark self-start">
-          <button
-            type="button"
-            onClick={() => setCycle('monthly')}
-            className={`px-3 py-1 rounded-full text-xs font-bold ${
-              cycle === 'monthly' ? 'bg-action text-white' : 'text-text-muted'
-            }`}
-          >
-            Aylık
-          </button>
-          <button
-            type="button"
-            onClick={() => setCycle('yearly')}
-            className={`px-3 py-1 rounded-full text-xs font-bold ${
-              cycle === 'yearly' ? 'bg-action text-white' : 'text-text-muted'
-            }`}
-          >
-            Yıllık (%17 Avantaj)
-          </button>
-        </div>
+        <span className="px-3 py-1 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-bold text-text-secondary dark:text-text-secondary-dark self-start">
+          Yıllık Plan · Sabit Fiyat
+        </span>
       </div>
 
       {/* Active Plan & Live Quota Progress */}
@@ -427,7 +412,7 @@ export function SubscriptionSettingsSection({
             </div>
           </div>
 
-          {settings?.plan_expires_at && currentPlanKey !== 'starter' && (
+          {settings?.plan_expires_at && currentPlanKey === 'enterprise' && (
             <div className="text-xs text-text-muted dark:text-text-muted-dark flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5" />
               <span>Geçerlilik: {new Date(settings.plan_expires_at).toLocaleDateString('tr-TR')}</span>
@@ -480,7 +465,7 @@ export function SubscriptionSettingsSection({
       </div>
 
       {/* Package Cards matching Homepage */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {plans.map((plan) => {
           const isCurrent = plan.plan_key === currentPlanKey;
           const price = cycle === 'yearly' ? plan.price_yearly : plan.price_monthly;

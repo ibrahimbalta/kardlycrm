@@ -112,11 +112,12 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
 
   const openAssignModal = (org) => {
     setAssignOrg(org);
+    const resolvedKey = org.planKey === 'enterprise' ? 'enterprise' : 'team';
     setAssignForm({
-      planKey: org.planKey || 'starter',
+      planKey: resolvedKey,
       planStatus: org.planStatus || 'active',
-      billingCycle: org.billingCycle || 'monthly',
-      durationDays: org.billingCycle === 'yearly' ? 365 : 30,
+      billingCycle: org.billingCycle || 'yearly',
+      durationDays: 365,
     });
   };
 
@@ -438,7 +439,7 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
                         <span className="px-2.5 py-1 rounded-full bg-action/10 text-action font-extrabold">
                           {org.planName}
                         </span>
-                        {org.expiresAt && org.planKey !== 'starter' && (
+                        {org.expiresAt && org.planKey === 'enterprise' && (
                           <div className="text-[10px] text-text-muted mt-1">
                             Bitiş: {new Date(org.expiresAt).toLocaleDateString('tr-TR')}
                           </div>
@@ -586,8 +587,8 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
 
         {/* TAB 3: PLAN CATALOG MANAGEMENT */}
         {tab === 'plans' && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            {plans.map((p) => {
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {plans.filter((p) => p.plan_key !== 'starter').map((p) => {
               const edit = planEdits[p.plan_key] || {};
               return (
                 <div

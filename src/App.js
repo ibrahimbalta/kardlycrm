@@ -1954,8 +1954,8 @@ const [settings, setSettings] = useState({
       setUserRole(json.role || 'owner');
       setCurrentUserId(json.userId || null);
       setRegisterData({ organisationName: '', email: '', password: '' });
-      if (['team', 'enterprise'].includes(selectedPlan)) {
-        navigate(`/settings?checkout=${encodeURIComponent(selectedPlan)}&cycle=${selectedCycle}`);
+      if (selectedPlan === 'enterprise') {
+        navigate(`/settings?checkout=enterprise&cycle=yearly`);
       } else {
         navigate('/people');
       }
@@ -1983,11 +1983,11 @@ const [settings, setSettings] = useState({
           onDashboard={() => navigate(isSuperAdmin && userRole === 'super_admin' ? '/super-admin' : '/people')}
           onSelectPlan={(planKey, cycle) => {
             if (isAuthenticated) {
-              navigate(`/settings?checkout=${encodeURIComponent(planKey)}&cycle=${cycle || 'monthly'}`);
-            } else if (planKey === 'starter') {
+              navigate(planKey === 'enterprise' ? '/settings?checkout=enterprise&cycle=yearly' : (isSuperAdmin && userRole === 'super_admin' ? '/super-admin' : '/people'));
+            } else if (planKey !== 'enterprise') {
               navigate('/register');
             } else {
-              navigate(`/register?plan=${encodeURIComponent(planKey)}&cycle=${cycle || 'monthly'}`);
+              navigate('/register?plan=enterprise&cycle=yearly');
             }
           }}
         />
@@ -2012,10 +2012,10 @@ const [settings, setSettings] = useState({
                 <p className="text-sm text-text-muted dark:text-text-muted-dark mt-1.5">{t.register.subtitle}</p>
                 {(() => {
                   const p = new URLSearchParams(window.location.search).get('plan');
-                  if (p === 'team' || p === 'enterprise') {
+                  if (p === 'enterprise') {
                     return (
                       <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-action/10 text-action text-xs font-extrabold">
-                        Seçilen Paket: {p === 'team' ? 'Büyüme & Ekip' : 'Kurumsal'} (Kayıt sonrası ödeme ile aktifleşir)
+                        Seçilen Paket: Kurumsal — Yıllık ₺5.000 (Kayıt sonrası ödeme ile aktifleşir)
                       </div>
                     );
                   }

@@ -421,119 +421,78 @@ async function ensureEnterpriseSchema() {
 
   const defaultPlans = [
     {
-      plan_key: 'starter',
-      name_tr: 'Başlangıç',
-      name_en: 'Starter',
-      name_de: 'Starter',
-      badge_tr: 'Ücretsiz Başla',
-      badge_en: 'Free Start',
-      badge_de: 'Kostenlos',
-      description_tr: 'Bireysel profesyoneller ve küçük ekipler için dijital kartvizit temeli.',
-      description_en: 'Digital card essentials for solo professionals and tiny teams.',
-      description_de: 'Digitale Visitenkarten-Basis für Einzelpersonen und kleine Teams.',
+      plan_key: 'team',
+      name_tr: 'Ekip',
+      name_en: 'Team',
+      name_de: 'Team',
+      badge_tr: 'Tamamen Ücretsiz',
+      badge_en: 'Completely Free',
+      badge_de: 'Komplett Kostenlos',
+      description_tr: 'Bireyler, saha ekipleri ve şirketler için tüm dijital kartvizit, QR, PWA ve Mini-CRM özellikleri ücretsiz.',
+      description_en: 'Full digital business card, QR, PWA and Mini-CRM features free for individuals and teams.',
+      description_de: 'Alle digitalen Visitenkarten-, QR-, PWA- und Mini-CRM-Funktionen kostenlos für Teams.',
       price_monthly: 0,
       price_yearly: 0,
-      max_cards: 3,
-      max_branches: 1,
+      max_cards: 50,
+      max_branches: 10,
       features_json: JSON.stringify({
         tr: [
-          '3 aktif çalışan kartviziti',
-          '1 şube / konum tanımı',
-          '6 kurumsal kartvizit şablonu',
-          'Offline vCard QR & HTML e-posta imzası',
-          'Temel görüntülenme ve tıklama analitiği',
+          '50 çalışan kartviziti & 10 şube tanımı ücretsiz',
+          'Kurumsal mini-site & ekip dizini (/{firma}/kurum)',
+          'Lead havuzu, CRM webhook & kağıt kartvizit OCR tarama',
+          'Offline vCard QR, PWA/APK kurulumu & e-posta imzası',
+          '6 kurumsal kart şablonu & 1920x1080 toplantı arka planı',
         ],
         en: [
-          '3 active employee cards',
-          '1 branch location',
-          '6 corporate card templates',
-          'Offline vCard QR & HTML email signature',
-          'Basic views & click analytics',
+          'Up to 50 employee cards & 10 branches free',
+          'Corporate mini-site & team directory (/{org}/kurum)',
+          'Lead pool, CRM webhook & paper card OCR scanner',
+          'Offline vCard QR, PWA install & HTML email signature',
+          '6 corporate card templates & 1920x1080 meeting backgrounds',
         ],
         de: [
-          '3 aktive Mitarbeiterkarten',
-          '1 Standort / Filiale',
-          '6 Corporate-Kartendesigns',
-          'Offline-vCard-QR & HTML-E-Mail-Signatur',
-          'Basis-Aufruf- & Klick-Statistiken',
-        ],
-      }),
-      is_popular: 0,
-      sort_order: 1,
-    },
-    {
-      plan_key: 'team',
-      name_tr: 'Büyüme & Ekip',
-      name_en: 'Growth Team',
-      name_de: 'Team & Wachstum',
-      badge_tr: 'En Çok Seçilen',
-      badge_en: 'Most Popular',
-      badge_de: 'Beliebt',
-      description_tr: 'Satış ve saha ekipleri için lead CRM, ekip dizini ve marka kilitleri.',
-      description_en: 'Lead CRM, public team directory and brand governance for growing teams.',
-      description_de: 'Lead-CRM, Team-Verzeichnis und Markenschutz für wachsende Teams.',
-      price_monthly: 490,
-      price_yearly: 4900,
-      max_cards: 25,
-      max_branches: 5,
-      features_json: JSON.stringify({
-        tr: [
-          '25 aktif çalışan kartviziti & 5 şube',
-          'Kurumsal ekip dizini (/{firma}/ekip)',
-          'Lead havuzu, CRM webhook & kağıt kartvizit tarama',
-          'Randevu takvimi, katalog PDF, video & Google yorum',
-          'Zoom/Teams toplantı arka planı oluşturucu',
-        ],
-        en: [
-          '25 active cards & 5 branches',
-          'Public team directory (/{org}/ekip)',
-          'Lead pool, CRM webhook & paper card scanner',
-          'Booking CTA, PDF catalog, video & Google reviews',
-          '1920x1080 virtual meeting background generator',
-        ],
-        de: [
-          '25 aktive Karten & 5 Standorte',
-          'Öffentliches Team-Verzeichnis (/{org}/ekip)',
-          'Lead-Pool, CRM-Webhook & Visitenkarten-Scanner',
-          'Terminbuchung, PDF-Katalog, Video & Google-Bewertungen',
-          '1920x1080 Meeting-Hintergrund-Generator',
+          'Bis zu 50 Karten & 10 Standorte kostenlos',
+          'Corporate Mini-Site & Team-Verzeichnis (/{org}/kurum)',
+          'Lead-Pool, CRM-Webhook & Visitenkarten-OCR-Scanner',
+          'Offline-vCard-QR, PWA-Installation & E-Mail-Signatur',
+          '6 Corporate-Designs & 1920x1080 Meeting-Hintergründe',
         ],
       }),
       is_popular: 1,
-      sort_order: 2,
+      sort_order: 1,
     },
     {
       plan_key: 'enterprise',
       name_tr: 'Kurumsal',
       name_en: 'Enterprise',
       name_de: 'Enterprise',
-      badge_tr: 'Sınırsız Ölçek',
-      badge_en: 'Unlimited Scale',
-      badge_de: 'Unbegrenzt',
-      description_tr: 'Çok şubeli büyük şirketler için özel alan adı, toplu aktarım ve sınırsız kota.',
-      description_en: 'Custom domain, bulk CSV onboarding and unlimited scale for large enterprises.',
-      description_de: 'Eigene Domain, CSV-Massenimport und unbegrenzte Kontingente für Konzerne.',
-      price_monthly: 1490,
-      price_yearly: 14900,
+      badge_tr: 'Yıllık Sabit Fiyat',
+      badge_en: 'Annual Plan',
+      badge_de: 'Jahrespaket',
+      description_tr: 'Büyük şirketler için sınırsız ekip/şube kotası, özel kurumsal alan adı ve öncelikli destek.',
+      description_en: 'Unlimited team/branch quotas, custom corporate domain and priority support for enterprises.',
+      description_de: 'Unbegrenzte Kontingente, eigene Domain und Prioritäts-Support für Unternehmen.',
+      price_monthly: 5000,
+      price_yearly: 5000,
       max_cards: 9999,
       max_branches: 999,
       features_json: JSON.stringify({
         tr: [
-          'Sınırsız kartvizit & sınırsız şube yönetimi',
+          'Sınırsız çalışan kartviziti & sınırsız şube yönetimi',
           'Özel kurumsal alan adı (CNAME) desteği',
           'CSV ile toplu ekip ekleme & otomatik davet',
           'İşten ayrılan personel kart devri (Offboarding)',
           'Merkezi marka kilidi & öncelikli kurumsal destek',
         ],
         en: [
-          'Unlimited cards & unlimited branches',
+          'Unlimited employee cards & unlimited branches',
           'Custom corporate domain (CNAME) support',
           'CSV bulk team import & automated invites',
           'Employee offboarding & card handover redirect',
           'Central brand lock & priority enterprise SLA',
         ],
         de: [
-          'Unbegrenzte Karten & Standorte',
+          'Unbegrenzte Mitarbeiterkarten & Standorte',
           'Eigene Unternehmensdomain (CNAME)',
           'CSV-Massenimport & automatische Einladungen',
           'Offboarding-Weiterleitung bei Personalwechsel',
@@ -541,7 +500,7 @@ async function ensureEnterpriseSchema() {
         ],
       }),
       is_popular: 0,
-      sort_order: 3,
+      sort_order: 2,
     },
   ];
 
@@ -560,6 +519,40 @@ async function ensureEnterpriseSchema() {
         p.is_popular, p.sort_order,
       ]
     );
+  }
+
+  // Ensure platform_settings exists early for one-time 2-tier pricing migration
+  await dbRun(`
+    CREATE TABLE IF NOT EXISTS platform_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  const migrated2Tier = await dbGet("SELECT value FROM platform_settings WHERE key = 'pricing_model_v2_2tier'");
+  if (migrated2Tier?.value !== '1') {
+    await dbRun("UPDATE subscription_plans SET is_active = 0 WHERE plan_key = 'starter'");
+    for (const p of defaultPlans) {
+      await dbRun(
+        `UPDATE subscription_plans SET
+          name_tr = ?, name_en = ?, name_de = ?,
+          badge_tr = ?, badge_en = ?, badge_de = ?,
+          description_tr = ?, description_en = ?, description_de = ?,
+          price_monthly = ?, price_yearly = ?,
+          max_cards = ?, max_branches = ?, features_json = ?,
+          is_popular = ?, is_active = 1, sort_order = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE plan_key = ?`,
+        [
+          p.name_tr, p.name_en, p.name_de, p.badge_tr, p.badge_en, p.badge_de,
+          p.description_tr, p.description_en, p.description_de,
+          p.price_monthly, p.price_yearly, p.max_cards, p.max_branches, p.features_json,
+          p.is_popular, p.sort_order, p.plan_key,
+        ]
+      );
+    }
+    await dbRun("UPDATE organisation_settings SET value = 'team', updated_at = CURRENT_TIMESTAMP WHERE key = 'plan' AND value = 'starter'");
+    await dbRun("UPDATE organisations SET subscription_tier = 'team', updated_at = CURRENT_TIMESTAMP WHERE subscription_tier = 'starter'");
+    await dbRun("INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES ('pricing_model_v2_2tier', '1', CURRENT_TIMESTAMP)");
   }
 
   await dbRun(`
@@ -645,14 +638,14 @@ async function getOrgPlanAndUsage(organisationId) {
   );
   const map = {};
   (planRows || []).forEach((r) => { map[r.key] = r.value; });
-  const activePlanKey = ['starter', 'team', 'enterprise'].includes(map.plan) ? map.plan : 'starter';
+  const activePlanKey = map.plan === 'enterprise' ? 'enterprise' : 'team';
   const planRow = await dbGet("SELECT * FROM subscription_plans WHERE plan_key = ?", [activePlanKey]) || {
-    plan_key: 'starter',
-    name_tr: 'Başlangıç',
+    plan_key: 'team',
+    name_tr: 'Ekip',
     price_monthly: 0,
     price_yearly: 0,
-    max_cards: 3,
-    max_branches: 1,
+    max_cards: 50,
+    max_branches: 10,
   };
   const cardCnt = await dbGet(
     "SELECT COUNT(*) as cnt FROM cards c JOIN users u ON c.user_id = u.id WHERE u.organisation_id = ?",
@@ -665,15 +658,15 @@ async function getOrgPlanAndUsage(organisationId) {
   return {
     planKey: activePlanKey,
     planStatus: map.plan_status || 'active',
-    billingCycle: map.plan_billing_cycle || 'monthly',
+    billingCycle: map.plan_billing_cycle || (activePlanKey === 'enterprise' ? 'yearly' : 'monthly'),
     expiresAt: map.plan_expires_at || '',
     pendingPlan: map.pending_plan || '',
     planRow,
     cardCount: cardCnt?.cnt || 0,
     branchCount: branchCnt?.cnt || 0,
     limits: {
-      cards: Number(planRow.max_cards || 3),
-      branches: Number(planRow.max_branches || 1),
+      cards: Number(planRow.max_cards || 50),
+      branches: Number(planRow.max_branches || 10),
     },
   };
 }
@@ -1595,7 +1588,7 @@ app.post('/api/register', registerLimiter, csrfProtection, [
 
         db.run(
           `INSERT INTO organisations (id, name, slug, subscription_tier) VALUES (?, ?, ?, ?)`,
-          [orgId, organisationName, slug, 'individual'],
+          [orgId, organisationName, slug, 'team'],
           (orgErr) => {
             if (orgErr) return next(orgErr);
 
@@ -1615,10 +1608,10 @@ app.post('/api/register', registerLimiter, csrfProtection, [
                   await dbRun("INSERT INTO organisation_settings (organisation_id, key, value, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)", [orgId, 'allow_links_customisation', 'true']);
                   await dbRun("INSERT INTO organisation_settings (organisation_id, key, value, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)", [orgId, 'allow_privacy_customisation', 'true']);
                   await dbRun("INSERT INTO organisation_settings (organisation_id, key, value, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)", [orgId, 'allow_send_details_customisation', 'true']);
-                  await dbRun("INSERT INTO organisation_settings (organisation_id, key, value, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)", [orgId, 'plan', 'starter']);
+                  await dbRun("INSERT INTO organisation_settings (organisation_id, key, value, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)", [orgId, 'plan', 'team']);
                   await dbRun("INSERT INTO organisation_settings (organisation_id, key, value, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)", [orgId, 'plan_status', 'active']);
-                  if (['team', 'enterprise'].includes(req.body.selectedPlan)) {
-                    await dbRun("INSERT INTO organisation_settings (organisation_id, key, value, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)", [orgId, 'pending_plan', req.body.selectedPlan]);
+                  if (req.body.selectedPlan === 'enterprise') {
+                    await dbRun("INSERT INTO organisation_settings (organisation_id, key, value, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)", [orgId, 'pending_plan', 'enterprise']);
                   }
                 } catch (settingsErr) {
                   return next(settingsErr);
@@ -1730,8 +1723,8 @@ app.get('/api/auth/google', apiLimiter, async (req, res) => {
     if (!cfg.configured) {
       return res.redirect('/login?oauth_error=google_not_configured');
     }
-    const plan = ['starter', 'team', 'enterprise'].includes(req.query.plan) ? req.query.plan : '';
-    const cycle = req.query.cycle === 'yearly' ? 'yearly' : 'monthly';
+    const plan = ['team', 'enterprise'].includes(req.query.plan) ? req.query.plan : '';
+    const cycle = plan === 'enterprise' ? 'yearly' : (req.query.cycle === 'yearly' ? 'yearly' : 'monthly');
     const stateToken = jwt.sign(
       { nonce: nodeCrypto.randomUUID(), plan, cycle },
       JWT_SECRET,
@@ -1831,7 +1824,7 @@ app.get('/api/auth/google/callback', apiLimiter, async (req, res) => {
       const randomPassHash = await bcrypt.hash(nodeCrypto.randomBytes(32).toString('hex'), 10);
 
       await dbRun(
-        "INSERT INTO organisations (id, name, slug, subscription_tier) VALUES (?, ?, ?, 'starter')",
+        "INSERT INTO organisations (id, name, slug, subscription_tier) VALUES (?, ?, ?, 'team')",
         [orgId, rawOrgName, finalSlug]
       );
       await dbRun(
@@ -1848,7 +1841,7 @@ app.get('/api/auth/google/callback', apiLimiter, async (req, res) => {
       await setOrgSettingValue(orgId, 'allow_links_customisation', 'true');
       await setOrgSettingValue(orgId, 'allow_privacy_customisation', 'true');
       await setOrgSettingValue(orgId, 'allow_send_details_customisation', 'true');
-      await setOrgSettingValue(orgId, 'plan', 'starter');
+      await setOrgSettingValue(orgId, 'plan', 'team');
       await setOrgSettingValue(orgId, 'plan_status', 'active');
 
       user = { id: userId, email: emailLower, organisation_id: orgId, role: 'owner', is_super_admin: 0 };
@@ -1876,8 +1869,8 @@ app.get('/api/auth/google/callback', apiLimiter, async (req, res) => {
     if (user.is_super_admin === 1 && !user.organisation_id) {
       return res.redirect('/super-admin');
     }
-    if (['team', 'enterprise'].includes(decodedState.plan)) {
-      return res.redirect(`/settings?checkout=${encodeURIComponent(decodedState.plan)}&cycle=${decodedState.cycle === 'yearly' ? 'yearly' : 'monthly'}`);
+    if (decodedState.plan === 'enterprise') {
+      return res.redirect('/settings?checkout=enterprise&cycle=yearly');
     }
     return res.redirect('/people');
   } catch (err) {
@@ -3175,7 +3168,7 @@ function parseOrgSettingsRows(rows = []) {
   if (!Array.isArray(settings.mini_site_services)) settings.mini_site_services = [];
   if (!settings.mini_site_socials || typeof settings.mini_site_socials !== 'object') settings.mini_site_socials = {};
   if (!settings.custom_domain) settings.custom_domain = '';
-  if (!['starter', 'team', 'enterprise'].includes(settings.plan)) settings.plan = 'starter';
+  if (!['team', 'enterprise'].includes(settings.plan)) settings.plan = 'team';
   if (!settings.plan_status) settings.plan_status = 'active';
   if (!settings.plan_billing_cycle) settings.plan_billing_cycle = 'monthly';
   if (!settings.plan_expires_at) settings.plan_expires_at = '';
@@ -6301,7 +6294,7 @@ app.post('/api/billing/paytr/init', requireAuth, requireRole('owner'), apiLimite
     }
 
     const planKey = req.body.planKey;
-    const billingCycle = req.body.billingCycle === 'yearly' ? 'yearly' : 'monthly';
+    const billingCycle = planKey === 'enterprise' ? 'yearly' : (req.body.billingCycle === 'yearly' ? 'yearly' : 'monthly');
     const planRow = await dbGet("SELECT * FROM subscription_plans WHERE plan_key = ? AND is_active = 1", [planKey]);
     if (!planRow) return res.status(404).json({ error: 'Seçilen abonelik paketi bulunamadı.' });
 
@@ -6481,14 +6474,14 @@ app.get('/api/billing/orders', requireAuth, requireRole('owner'), apiLimiter, as
 
 // Org Owner: Checkout / Activate Package (card -> instant active; bank_transfer -> pending Super Admin approval)
 app.post('/api/billing/checkout', requireAuth, requireRole('owner'), apiLimiter, csrfProtection, [
-  body('planKey').isIn(['starter', 'team', 'enterprise']),
+  body('planKey').isIn(['team', 'enterprise']),
   body('billingCycle').optional().isIn(['monthly', 'yearly']),
   body('paymentMethod').optional().isIn(['card', 'bank_transfer']),
 ], handleValidationErrors, async (req, res, next) => {
   try {
     if (!req.user.organisationId) return res.status(401).json({ error: 'Unauthorized' });
     const planKey = req.body.planKey;
-    const billingCycle = req.body.billingCycle === 'yearly' ? 'yearly' : 'monthly';
+    const billingCycle = planKey === 'enterprise' ? 'yearly' : (req.body.billingCycle === 'yearly' ? 'yearly' : 'monthly');
     const paymentMethod = req.body.paymentMethod === 'bank_transfer' ? 'bank_transfer' : 'card';
 
     const planRow = await dbGet("SELECT * FROM subscription_plans WHERE plan_key = ? AND is_active = 1", [planKey]);
@@ -6505,7 +6498,7 @@ app.post('/api/billing/checkout', requireAuth, requireRole('owner'), apiLimiter,
     if (amount === 0) {
       await dbRun(
         `INSERT INTO subscription_orders (id, organisation_id, user_id, plan_key, billing_cycle, amount, payment_method, status, payment_ref, notes)
-         VALUES (?, ?, ?, ?, ?, 0, 'free', 'paid', ?, 'Başlangıç ücretsiz pakete geçiş')`,
+         VALUES (?, ?, ?, ?, ?, 0, 'free', 'paid', ?, 'Ücretsiz Ekip paketine geçiş')`,
         [orderId, req.user.organisationId, req.user.id, planKey, billingCycle, paymentRef]
       );
       await setOrgSettingValue(req.user.organisationId, 'plan', planKey);
@@ -6592,7 +6585,7 @@ app.post('/api/billing/checkout', requireAuth, requireRole('owner'), apiLimiter,
 app.get('/api/super-admin/overview', requireAuth, requireSuperAdmin, apiLimiter, async (req, res, next) => {
   try {
     const orgs = await dbAll("SELECT id, name, slug, subscription_tier, created_at FROM organisations ORDER BY created_at DESC");
-    const plans = await dbAll("SELECT * FROM subscription_plans ORDER BY sort_order ASC");
+    const plans = await dbAll("SELECT * FROM subscription_plans WHERE is_active = 1 ORDER BY sort_order ASC");
     const planMap = {};
     plans.forEach((p) => { planMap[p.plan_key] = p; });
 
@@ -6606,12 +6599,13 @@ app.get('/api/super-admin/overview', requireAuth, requireSuperAdmin, apiLimiter,
     for (const org of orgs) {
       const planSetting = await dbGet("SELECT value FROM organisation_settings WHERE organisation_id = ? AND key = 'plan'", [org.id]);
       const statusSetting = await dbGet("SELECT value FROM organisation_settings WHERE organisation_id = ? AND key = 'plan_status'", [org.id]);
-      const pKey = planSetting?.value || 'starter';
+      const pKey = planSetting?.value === 'enterprise' ? 'enterprise' : 'team';
       const pStatus = statusSetting?.value || 'active';
       const pInfo = planMap[pKey];
-      if (pKey !== 'starter' && pStatus === 'active' && pInfo) {
+      const yearlyPrice = Number(pInfo?.price_yearly || 0);
+      if (pKey === 'enterprise' && pStatus === 'active' && pInfo && yearlyPrice > 0) {
         activePaidOrgs += 1;
-        estimatedMrr += Number(pInfo.price_monthly || 0);
+        estimatedMrr += Math.round(yearlyPrice / 12);
       }
     }
 
@@ -6671,7 +6665,7 @@ app.get('/api/super-admin/organisations', requireAuth, requireSuperAdmin, apiLim
 
 // Super Admin: Assign / Override plan & status for any organisation
 app.put('/api/super-admin/organisations/:orgId/plan', requireAuth, requireSuperAdmin, apiLimiter, csrfProtection, [
-  body('planKey').isIn(['starter', 'team', 'enterprise']),
+  body('planKey').isIn(['team', 'enterprise']),
   body('planStatus').optional().isIn(['active', 'pending_payment', 'suspended']),
   body('billingCycle').optional().isIn(['monthly', 'yearly']),
 ], handleValidationErrors, async (req, res, next) => {
@@ -6680,11 +6674,11 @@ app.put('/api/super-admin/organisations/:orgId/plan', requireAuth, requireSuperA
     const org = await dbGet("SELECT id, name FROM organisations WHERE id = ?", [orgId]);
     if (!org) return res.status(404).json({ error: 'Organizasyon bulunamadı.' });
 
-    const { planKey, planStatus = 'active', billingCycle = 'monthly', durationDays } = req.body;
+    const { planKey, planStatus = 'active', billingCycle = 'yearly', durationDays } = req.body;
     const days = parseInt(durationDays, 10);
-    const expiresAt = planKey === 'starter'
+    const expiresAt = planKey !== 'enterprise'
       ? ''
-      : new Date(Date.now() + ((days > 0 ? days : (billingCycle === 'yearly' ? 365 : 30)) * 24 * 60 * 60 * 1000)).toISOString();
+      : new Date(Date.now() + ((days > 0 ? days : 365) * 24 * 60 * 60 * 1000)).toISOString();
 
     await setOrgSettingValue(orgId, 'plan', planKey);
     await setOrgSettingValue(orgId, 'plan_status', planStatus);
@@ -6770,7 +6764,7 @@ app.post('/api/super-admin/orders/:orderId/reject', requireAuth, requireSuperAdm
 
 // Super Admin: Update Subscription Plan Catalog (live prices, limits, features)
 app.put('/api/super-admin/plans/:planKey', requireAuth, requireSuperAdmin, apiLimiter, csrfProtection, [
-  param('planKey').isIn(['starter', 'team', 'enterprise']),
+  param('planKey').isIn(['team', 'enterprise']),
   body('name_tr').optional().trim().isLength({ min: 1, max: 80 }),
   body('price_monthly').optional().isInt({ min: 0, max: 500000 }),
   body('price_yearly').optional().isInt({ min: 0, max: 5000000 }),

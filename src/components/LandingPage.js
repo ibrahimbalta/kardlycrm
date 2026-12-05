@@ -376,7 +376,7 @@ export default function LandingPage({
   const personas = t.hero.personas || [];
 
   const [plans, setPlans] = useState(DEFAULT_PLANS);
-  const [billingCycle, setBillingCycle] = useState('monthly');
+  const billingCycle = 'yearly';
 
   useEffect(() => {
     let active = true;
@@ -384,7 +384,7 @@ export default function LandingPage({
       .then((res) => (res.ok ? res.json() : null))
       .then((list) => {
         if (active && Array.isArray(list) && list.length > 0) {
-          setPlans(list);
+          setPlans(list.filter((p) => p.plan_key !== 'starter'));
         }
       })
       .catch(() => {});
@@ -1390,34 +1390,9 @@ export default function LandingPage({
             <p className="text-sm sm:text-base text-[#475070] dark:text-[#94A3B8]">
               {t.pricing.subtitle}
             </p>
-
-            <div className="pt-3 inline-flex items-center p-1 rounded-full bg-white dark:bg-[#11152B] border border-[#E7E1F2] dark:border-[#22294D] shadow-sm">
-              <button
-                type="button"
-                onClick={() => setBillingCycle('monthly')}
-                className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
-                  billingCycle === 'monthly'
-                    ? 'bg-[#111633] dark:bg-[#F43F7A] text-white shadow'
-                    : 'text-[#64708C] dark:text-[#94A3B8]'
-                }`}
-              >
-                {t.pricing.monthly}
-              </button>
-              <button
-                type="button"
-                onClick={() => setBillingCycle('yearly')}
-                className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
-                  billingCycle === 'yearly'
-                    ? 'bg-[#111633] dark:bg-[#F43F7A] text-white shadow'
-                    : 'text-[#64708C] dark:text-[#94A3B8]'
-                }`}
-              >
-                {t.pricing.yearly}
-              </button>
-            </div>
           </Reveal>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+          <div className="grid grid-cols-1 md:grid-cols-2 max-w-4xl mx-auto gap-6 items-stretch">
             {plans.map((plan) => {
               const name = plan[`name_${lang}`] || plan.name_tr;
               const badge = plan[`badge_${lang}`] || plan.badge_tr;
@@ -1490,7 +1465,9 @@ export default function LandingPage({
                   <button
                     type="button"
                     onClick={() => {
-                      if (onSelectPlan) {
+                      if (Number(price) === 0 && isAuthenticated) {
+                        onDashboard();
+                      } else if (onSelectPlan) {
                         onSelectPlan(plan.plan_key, billingCycle);
                       } else if (isAuthenticated) {
                         onDashboard();
@@ -1505,11 +1482,9 @@ export default function LandingPage({
                     }`}
                   >
                     <span>
-                      {isAuthenticated
-                        ? t.pricing.ctaUpgrade
-                        : Number(price) === 0
-                        ? t.pricing.ctaFree
-                        : t.pricing.ctaSelect}
+                      {Number(price) === 0
+                        ? (isAuthenticated ? t.nav.dashboard : t.pricing.ctaFree)
+                        : (isAuthenticated ? t.pricing.ctaUpgrade : t.pricing.ctaSelect)}
                     </span>
                     <ArrowUpRight className="w-4 h-4" />
                   </button>
