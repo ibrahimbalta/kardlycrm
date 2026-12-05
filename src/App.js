@@ -464,7 +464,7 @@ const extractBaseColorFromGradient = (gradient) => {
 };
 
 // Modal Component
-function Modal({ isOpen, onClose, type = 'info', title, message, onConfirm, confirmText = 'Tamam', cancelText = 'İptal', inputLabel, inputPlaceholder, inputValue, onInputChange }) {
+function Modal({ isOpen, onClose, type = 'info', title, message, onConfirm, confirmText = 'Tamam', cancelText = 'İptal', inputLabel, inputPlaceholder, inputValue, onInputChange, urlPreviewPrefix = '' }) {
   if (!isOpen) return null;
 
   const typeStyles = {
@@ -515,6 +515,17 @@ function Modal({ isOpen, onClose, type = 'info', title, message, onConfirm, conf
               className="w-full px-4 py-2.5 rounded-input border border-border dark:border-border-dark bg-input-bg dark:bg-input-bg-dark text-text-primary dark:text-text-primary-dark focus:outline-none focus:ring-2 focus:ring-2 focus:ring-focus-ring dark:focus:ring-focus-ring-dark focus:border-action dark:focus:border-action-dark"
               autoFocus
             />
+            {urlPreviewPrefix && (
+              <div className="mt-2 px-3 py-2 rounded-xl bg-surface dark:bg-surface-dark border border-border/70 dark:border-white/10 text-[11px] font-mono text-text-secondary dark:text-slate-300 break-all">
+                <span className="font-sans font-bold text-text-muted block text-[10px] uppercase tracking-wider mb-0.5">
+                  Oluşacak Kartvizit Linki
+                </span>
+                {urlPreviewPrefix}
+                <span className="text-action font-bold">
+                  {(inputValue || inputPlaceholder || '').toLowerCase().trim().replace(/[^a-z0-9-]/g, '') || 'ahmet-yilmaz'}
+                </span>
+              </div>
+            )}
           </div>
         )}
         <div className="flex gap-3">
@@ -2332,8 +2343,14 @@ const [settings, setSettings] = useState({
         const totalUsers = groupedUsers.length;
         const searchTerm = dashboardSearch.trim().toLowerCase();
 
+        const getPreferredCardPath = (card) => (
+          card.orgSlug && card.slug
+            ? `/${card.orgSlug}/${card.slug}`
+            : (card.slug ? `/${card.slug}` : `/${card.shortCode}`)
+        );
+
         const handleCopyCardLink = async (card) => {
-          const path = card.shortCode ? `/${card.shortCode}` : (card.orgSlug && card.slug ? `/${card.orgSlug}/${card.slug}` : `/${card.slug}`);
+          const path = getPreferredCardPath(card);
           const fullUrl = `${window.location.origin}${path}`;
           await copyTextToClipboard(fullUrl);
           setCopiedCardSlug(card.slug);
@@ -2714,9 +2731,8 @@ const [settings, setSettings] = useState({
                       {/* Responsive 1 / 2 / 3 Column Card Grid */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                         {userCards.map(card => {
-                          const publicHref = card.shortCode
-                            ? `/${card.shortCode}`
-                            : (card.orgSlug && card.slug ? `/${card.orgSlug}/${card.slug}` : `/${card.slug}`);
+                          const publicHref = getPreferredCardPath(card);
+                          const fullPublicUrl = typeof window !== 'undefined' ? `${window.location.origin}${publicHref}` : publicHref;
                           return (
                             <div
                               key={card.slug}
@@ -2740,13 +2756,16 @@ const [settings, setSettings] = useState({
                                     </p>
                                   )}
                                   <div className="mt-2 flex items-center gap-1.5">
-                                    <span className="text-[11px] font-mono text-text-muted dark:text-text-muted-dark bg-surface dark:bg-surface-dark px-2 py-0.5 rounded-md truncate">
-                                      {publicHref}
+                                    <span
+                                      title={fullPublicUrl}
+                                      className="text-[11px] font-mono text-text-muted dark:text-text-muted-dark bg-surface dark:bg-surface-dark px-2 py-0.5 rounded-md truncate"
+                                    >
+                                      {fullPublicUrl}
                                     </span>
                                     <button
                                       type="button"
                                       onClick={() => handleCopyCardLink(card)}
-                                      title="Linki Kopyala"
+                                      title="Kartvizit URL Kopyala"
                                       className="p-1 rounded-md text-text-muted hover:text-action hover:bg-surface dark:hover:bg-surface-dark transition-colors shrink-0"
                                     >
                                       {copiedCardSlug === card.slug ? (
@@ -2756,6 +2775,11 @@ const [settings, setSettings] = useState({
                                       )}
                                     </button>
                                   </div>
+                                  {card.shortCode && (
+                                    <div className="mt-1 text-[10px] font-mono text-text-muted-subtle dark:text-text-muted-dark">
+                                      Kısa QR link: /{card.shortCode}
+                                    </div>
+                                  )}
                                   <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
                                     <span className={`px-2 py-0.5 rounded-full ${
                                       card.status === 'suspended'
@@ -3006,6 +3030,7 @@ const [settings, setSettings] = useState({
             message="Yeni kartvizit için kısa bir kullanıcı adı / URL girin (örn. 'ahmet-yilmaz'):"
             inputLabel="Kartvizit URL"
             inputPlaceholder="ahmet-yilmaz"
+            urlPreviewPrefix={`${typeof window !== 'undefined' ? window.location.origin : 'https://kardly.site'}/${settings?.org_slug || cardList?.[0]?.orgSlug || 'firma'}/`}
             inputValue={createCardModal.slug}
             onInputChange={(value) => setCreateCardModal(prev => ({ ...prev, slug: value }))}
             onConfirm={handleCreateCardConfirm}
@@ -3052,6 +3077,7 @@ const [settings, setSettings] = useState({
             message="Yeni kartvizit için kısa bir URL girin (örn. 'ahmet-yilmaz'):"
             inputLabel="Kartvizit URL"
             inputPlaceholder="ahmet-yilmaz"
+            urlPreviewPrefix={`${typeof window !== 'undefined' ? window.location.origin : 'https://kardly.site'}/${settings?.org_slug || cardList?.[0]?.orgSlug || 'firma'}/`}
             inputValue={createCardModal.slug}
             onInputChange={(value) => setCreateCardModal(prev => ({ ...prev, slug: value }))}
             onConfirm={handleCreateCardConfirm}
@@ -3748,11 +3774,16 @@ END:VCARD`;
 
   const currentQrDataUrl = qrMode === 'simple' ? qrSimpleDataUrl : qrRichDataUrl;
 
-  // Extract short code for display
+  // Extract short code & pretty readable URL for display
   const pathParts = typeof window !== 'undefined' ? window.location.pathname.substring(1).split('/').filter(p => p) : [];
   const isShortCodeRoute = pathParts.length === 1 && /^[a-zA-Z0-9]{7}$/.test(pathParts[0]);
   const shortCode = data._shortCode || (isShortCodeRoute ? pathParts[0] : null);
-  const shortUrl = shortCode ? `${window.location.origin}/${shortCode}` : '';
+  const shortUrl = shortCode && typeof window !== 'undefined' ? `${window.location.origin}/${shortCode}` : '';
+  const qrOrgSlug = data._orgSlug || data._orgBrand?.orgSlug || (pathParts.length >= 2 ? pathParts[0] : '');
+  const qrCardSlug = data._slug || publicSlug || (pathParts.length >= 2 ? pathParts[1] : (!isShortCodeRoute && pathParts[0] ? pathParts[0] : ''));
+  const prettyCardUrl = (typeof window !== 'undefined' && qrCardSlug)
+    ? (qrOrgSlug ? `${window.location.origin}/${qrOrgSlug}/${qrCardSlug}` : `${window.location.origin}/${qrCardSlug}`)
+    : '';
   const cardName = `${personal.firstName || ''} ${personal.lastName || ''}`.trim();
   const company = personal.company || '';
 
@@ -3798,8 +3829,15 @@ END:VCARD`;
             {company && (
               <div className="text-text-muted dark:text-text-muted-dark text-sm">{company}</div>
             )}
-            {shortUrl && (
-              <div className="text-text-muted-subtle dark:text-text-secondary-dark text-xs font-mono break-all">{shortUrl}</div>
+            {prettyCardUrl && (
+              <div className="text-action dark:text-action-dark text-xs font-mono font-bold break-all">
+                {prettyCardUrl}
+              </div>
+            )}
+            {shortUrl && shortUrl !== prettyCardUrl && (
+              <div className="text-text-muted-subtle dark:text-text-secondary-dark text-[11px] font-mono break-all">
+                Kısa URL: {shortUrl}
+              </div>
             )}
           </div>
 
@@ -4583,6 +4621,16 @@ function EditorView({ data, setData, onBack, onSave, slug, settings, csrfToken, 
              {!onLogout && <button onClick={onBack} className="p-2 shrink-0 hover:bg-surface dark:hover:bg-surface-dark rounded-full text-text-muted dark:text-text-muted-dark"><ArrowLeft className="w-5 h-5"/></button>}
              <div className="min-w-0 flex-1">
                <h1 className="text-base sm:text-xl font-bold text-text-primary dark:text-text-primary-dark truncate">Düzenleniyor: {slug}</h1>
+               {slug && (
+                 <a
+                   href={settings?.org_slug ? `/${settings.org_slug}/${slug}` : `/${slug}`}
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   className="block text-[11px] font-mono text-action hover:underline truncate"
+                 >
+                   {typeof window !== 'undefined' ? window.location.origin : ''}{settings?.org_slug ? `/${settings.org_slug}/${slug}` : `/${slug}`}
+                 </a>
+               )}
              </div>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
