@@ -4906,7 +4906,7 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
                     )}
                 </div>
                 {settings?.allow_links_customisation === false ? (
-                  <LockedOption message="Your organisation has disabled custom links. Contact your administrator to enable this feature.">
+                  <LockedOption message="Kurum yöneticiniz özel bağlantıları kapattı. Etkinleştirmek için yöneticinizle iletişime geçin.">
                     <div className="space-y-4">
                       {data.links.map((link, index) => (
                         <div key={link.id} className="bg-surface dark:bg-surface-dark p-4 rounded-input border border-border dark:border-border-dark">
@@ -4923,14 +4923,14 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
                       ))}
                       {data.links.length === 0 && (
                         <div className="text-center py-8 text-text-muted-subtle dark:text-text-muted-dark text-sm border-thick border-dashed border-border dark:border-border-dark rounded-input">
-                          No custom links yet.
+                          Henüz özel bağlantı eklenmedi.
                         </div>
                       )}
                     </div>
                   </LockedOption>
                 ) : (
                 <div className="space-y-4">
-                    {isUploading && <div className="text-sm text-indigo-600 dark:text-indigo-400 animate-pulse">Uploading image...</div>}
+                    {isUploading && <div className="text-sm text-indigo-600 dark:text-indigo-400 animate-pulse">Görsel yükleniyor...</div>}
                     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                       <SortableContext items={data.links.map(link => link.id)} strategy={verticalListSortingStrategy}>
                         {data.links.map((link, index) => (
@@ -4980,13 +4980,13 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
                                     <label
                                       htmlFor={`link-icon-upload-${link.id}`}
                                       className="w-10 h-10 rounded-container bg-card dark:bg-surface-dark border border-border dark:border-border-dark flex items-center justify-center shrink-0 overflow-hidden cursor-pointer hover:border-action dark:hover:border-action-dark"
-                                      title="Upload custom icon"
+                                      title="Özel ikon yükle"
                                     >
                                       <LinkGlyph link={link} />
                                     </label>
                                     <input 
                                       type="text" 
-                                      placeholder="Link Title (e.g. Download CV)"
+                                      placeholder="Bağlantı Başlığı (örn. Kataloğu İndir)"
                                       value={link.title}
                                       onChange={(e) => updateLink(link.id, 'title', e.target.value)}
                                       className="flex-1 bg-card dark:bg-surface-dark border border-border dark:border-border-dark text-text-primary dark:text-text-primary-dark rounded-input px-3 py-2 text-sm focus:outline-none focus:border-action dark:focus:border-action-dark"
@@ -5010,7 +5010,7 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
                                     <label
                                       htmlFor={`link-icon-upload-${link.id}`}
                                       className={`p-2 rounded-button border flex-shrink-0 cursor-pointer transition-all ${link.iconUrl ? 'bg-indigo-50 dark:bg-indigo-900/30 border-indigo-500 dark:border-indigo-400 text-indigo-600 dark:text-indigo-300' : 'bg-card dark:bg-surface-dark border-border dark:border-border-dark text-text-muted-subtle dark:text-text-muted-dark hover:border-border dark:hover:border-border-dark'}`}
-                                      title="Upload custom icon"
+                                      title="Özel ikon yükle"
                                     >
                                       <Upload className="w-4 h-4" />
                                     </label>
@@ -5035,7 +5035,7 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
                     </DndContext>
                     {data.links.length === 0 && (
                         <div className="text-center py-8 text-text-muted-subtle dark:text-text-muted-dark text-sm border-thick border-dashed border-border dark:border-border-dark rounded-input">
-                            No custom links yet.
+                            Henüz özel bağlantı eklenmedi.
                         </div>
                     )}
                 </div>
@@ -5046,17 +5046,17 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
            {activeTab === 'images' && (
               <div className="space-y-8">
                 {settings?.allow_image_customisation === false ? (
-                  <LockedOption message="Your organisation has disabled custom image uploads. Contact your administrator to enable this feature.">
+                  <LockedOption message="Kurum yöneticiniz özel görsel yüklemeyi kapattı. Etkinleştirmek için yöneticinizle iletişime geçin.">
                     <div className="space-y-8">
-                      <ImageUpload label="Profile Picture" image={data.images.avatar} onUpload={() => {}} onRemove={() => {}} disabled={true} />
-                      <ImageUpload label="Header Banner" image={data.images.banner} onUpload={() => {}} onRemove={() => {}} isBanner disabled={true} />
+                      <ImageUpload label="Profil Fotoğrafı" image={data.images.avatar} onUpload={() => {}} onRemove={() => {}} disabled={true} />
+                      <ImageUpload label="Üst Kapak Görseli" image={data.images.banner} onUpload={() => {}} onRemove={() => {}} isBanner disabled={true} />
                     </div>
                   </LockedOption>
                 ) : (
                   <>
-                    {isUploading && <div className="text-center text-sm text-indigo-600 dark:text-indigo-400 animate-pulse">Uploading image...</div>}
-                    <ImageUpload label="Profile Picture" image={data.images.avatar} onUpload={e => handleImageUpload('avatar', e)} onRemove={() => handleInputChange('images', 'avatar', null)} />
-                    <ImageUpload label="Header Banner" image={data.images.banner} onUpload={e => handleImageUpload('banner', e)} onRemove={() => handleInputChange('images', 'banner', null)} isBanner />
+                    {isUploading && <div className="text-center text-sm text-indigo-600 dark:text-indigo-400 animate-pulse">Görsel yükleniyor...</div>}
+                    <ImageUpload label="Profil Fotoğrafı" image={data.images.avatar} onUpload={e => handleImageUpload('avatar', e)} onRemove={() => handleInputChange('images', 'avatar', null)} />
+                    <ImageUpload label="Üst Kapak Görseli" image={data.images.banner} onUpload={e => handleImageUpload('banner', e)} onRemove={() => handleInputChange('images', 'banner', null)} isBanner />
                   </>
                 )}
               </div>
@@ -5111,7 +5111,7 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
             {activeTab === 'sharing' && (
               <div className="space-y-6">
                 {settings?.allow_send_details_customisation === false ? (
-                  <LockedOption message="Your organisation has disabled send-your-details customisation. This is controlled by your organisation.">
+                  <LockedOption message="Kurum yöneticiniz iletişim paylaşım ayarlarını kapattı. Bu ayar kurumunuz tarafından yönetilmektedir.">
                     <SendDetailsToggles data={data} onChange={() => {}} />
                   </LockedOption>
                 ) : (
@@ -5126,25 +5126,25 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
             {activeTab === 'privacy' && (
               <div className="space-y-6">
                 {settings?.allow_privacy_customisation === false ? (
-                  <LockedOption message="Your organisation has disabled privacy settings customisation. Privacy settings are controlled by your organisation.">
+                  <LockedOption message="Kurum yöneticiniz gizlilik ayarlarını kapattı. Gizlilik ayarları kurumunuz tarafından yönetilmektedir.">
                     <div className="space-y-6">
                       <Toggle
-                        label="Require Interaction"
-                        description="Requires users to click a button to reveal email and phone. Prevents basic bots from seeing contact info in the initial page load."
+                        label="Etkileşim Zorunluluğu"
+                        description="E-posta ve telefon bilgisini görmek için kullanıcının butona tıklamasını zorunlu kılar. Basit botların iletişim bilgilerini sayfa yüklenirken okumasını engeller."
                         checked={data.privacy?.requireInteraction ?? true}
                         onChange={() => {}}
                       />
                       <div className="h-px bg-border-subtle" />
                       <Toggle
-                        label="Client-Side Obfuscation"
-                        description="Encodes email and phone in the HTML to make scraping harder. Note: Determined scrapers can still decode this."
+                        label="İstemci Taraflı Gizleme"
+                        description="Veri kazımayı zorlaştırmak için e-posta ve telefon bilgisini HTML içinde kodlar."
                         checked={data.privacy?.clientSideObfuscation ?? false}
                         onChange={() => {}}
                       />
                       <div className="h-px bg-border-subtle" />
                       <Toggle
-                        label="Block Search Engines"
-                        description="Adds meta robots tag to prevent search engines from indexing this card."
+                        label="Arama Motorlarını Engelle"
+                        description="Arama motorlarının bu kartviziti indekslemesini önlemek için meta robots etiketi ekler."
                         checked={data.privacy?.blockRobots ?? false}
                         onChange={() => {}}
                       />
@@ -5153,22 +5153,22 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
                 ) : (
                   <div className="space-y-6">
                     <Toggle
-                      label="Require Interaction"
-                      description="Requires users to click a button to reveal email and phone. Prevents basic bots from seeing contact info in the initial page load."
+                      label="Etkileşim Zorunluluğu"
+                      description="E-posta ve telefon bilgisini görmek için kullanıcının butona tıklamasını zorunlu kılar. Basit botların iletişim bilgilerini sayfa yüklenirken okumasını engeller."
                       checked={data.privacy?.requireInteraction ?? true}
                       onChange={(checked) => handleInputChange('privacy', 'requireInteraction', checked)}
                     />
                     <div className="h-px bg-border-subtle" />
                     <Toggle
-                      label="Client-Side Obfuscation"
-                      description="Encodes email and phone in the HTML to make scraping harder. Note: Determined scrapers can still decode this."
+                      label="İstemci Taraflı Gizleme"
+                      description="Veri kazımayı zorlaştırmak için e-posta ve telefon bilgisini HTML içinde kodlar."
                       checked={data.privacy?.clientSideObfuscation ?? false}
                       onChange={(checked) => handleInputChange('privacy', 'clientSideObfuscation', checked)}
                     />
                     <div className="h-px bg-border-subtle" />
                     <Toggle
-                      label="Block Search Engines"
-                      description="Adds meta robots tag to prevent search engines from indexing this card."
+                      label="Arama Motorlarını Engelle"
+                      description="Arama motorlarının bu kartviziti indekslemesini önlemek için meta robots etiketi ekler."
                       checked={data.privacy?.blockRobots ?? false}
                       onChange={(checked) => handleInputChange('privacy', 'blockRobots', checked)}
                     />
@@ -5216,7 +5216,7 @@ function LockedOption({ message, children }) {
         <div className="bg-input-bg dark:bg-input-bg-dark rounded-container p-4 border border-border dark:border-border-dark shadow-lg max-w-sm mx-4">
           <div className="flex items-center gap-3 mb-2">
             <Lock className="w-5 h-5 text-text-muted dark:text-text-muted-dark" />
-            <span className="text-sm font-semibold text-text-primary dark:text-text-secondary-dark">Locked by Organisation</span>
+            <span className="text-sm font-semibold text-text-primary dark:text-text-secondary-dark">Kurum Tarafından Kilitli</span>
           </div>
           <p className="text-xs text-text-secondary dark:text-text-muted-dark">{message}</p>
         </div>
@@ -5269,7 +5269,7 @@ function SendDetailsToggles({ data, onChange }) {
     <div className="space-y-6">
       <Toggle
         label="Bilgilerini Gönder"
-        description="Shows a button on your public card that lets visitors send you their own contact details."
+        description="Herkese açık kartvizitinizde ziyaretçilerin kendi iletişim bilgilerini size gönderebileceği bir buton gösterir."
         checked={masterEnabled}
         onChange={(checked) => onChange('enabled', checked)}
       />
@@ -5278,31 +5278,31 @@ function SendDetailsToggles({ data, onChange }) {
         <div>
           <Toggle
             label="WhatsApp"
-            description="Lets visitors open WhatsApp with a pre-filled message to your number. Requires a WhatsApp-capable phone number."
+            description="Ziyaretçilerin numaranıza önceden doldurulmuş mesajla WhatsApp başlatmasını sağlar. WhatsApp uyumlu bir telefon numarası gerektirir."
             checked={sendDetails.whatsapp ?? true}
             onChange={(checked) => onChange('whatsapp', checked)}
           />
           {!hasPhone && (
-            <p className="text-xs text-text-muted dark:text-text-muted-dark mt-1">Add a phone number in Details to use this.</p>
+            <p className="text-xs text-text-muted dark:text-text-muted-dark mt-1">Bunu kullanmak için Bilgiler sekmesinden bir telefon numarası ekleyin.</p>
           )}
         </div>
         <div className="h-px bg-border-subtle" />
         <Toggle
-          label="Email"
-          description="Lets visitors open their email client with a pre-filled message to your email address."
+          label="E-Posta"
+          description="Ziyaretçilerin kendi e-posta uygulamalarından adresinize hazır mesajla e-posta göndermesini sağlar."
           checked={sendDetails.email ?? true}
           onChange={(checked) => onChange('email', checked)}
         />
         <div className="h-px bg-border-subtle" />
         <div>
           <Toggle
-            label="Drop call"
-            description="Lets visitors call your number so you have a missed-call record of their number."
+            label="Çağrı Bırak"
+            description="Ziyaretçilerin numaranızı arayıp cevapsız çağrı kaydı bırakabilmesini sağlar."
             checked={sendDetails.call ?? true}
             onChange={(checked) => onChange('call', checked)}
           />
           {!hasPhone && (
-            <p className="text-xs text-text-muted dark:text-text-muted-dark mt-1">Add a phone number in Details to use this.</p>
+            <p className="text-xs text-text-muted dark:text-text-muted-dark mt-1">Bunu kullanmak için Bilgiler sekmesinden bir telefon numarası ekleyin.</p>
           )}
         </div>
       </div>
@@ -5315,7 +5315,7 @@ function ImageUpload({ label, image, onUpload, onRemove, isBanner, disabled = fa
     <section>
       <h3 className="text-sm font-medium text-text-primary dark:text-text-secondary-dark mb-3">{label}</h3>
       <div className={`relative ${isBanner ? 'w-full h-32' : 'w-24 h-24'} rounded-input bg-surface dark:bg-surface-dark border-thick border-dashed border-border dark:border-border-dark flex items-center justify-center overflow-hidden group ${disabled ? 'opacity-50 cursor-not-allowed' : 'hover:border-border-dark dark:hover:border-border-dark'} transition-colors`}>
-        {image ? <img src={image} className="w-full h-full object-cover" alt="upload" /> : <div className="text-center text-text-muted-subtle dark:text-text-muted-dark pointer-events-none"><Upload className="w-6 h-6 mx-auto mb-1" /><span className="text-xs">Upload</span></div>}
+        {image ? <img src={image} className="w-full h-full object-cover" alt="upload" /> : <div className="text-center text-text-muted-subtle dark:text-text-muted-dark pointer-events-none"><Upload className="w-6 h-6 mx-auto mb-1" /><span className="text-xs">Yükle</span></div>}
         <input type="file" accept="image/*" onChange={onUpload} disabled={disabled} className="absolute inset-0 opacity-0 cursor-pointer appearance-none bg-transparent focus:outline-none disabled:cursor-not-allowed" />
       </div>
       {image && !disabled && <button onClick={onRemove} className="mt-2 text-sm text-red-500 dark:text-red-400 font-medium hover:text-red-600 dark:hover:text-red-300">Kaldır</button>}
