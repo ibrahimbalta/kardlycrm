@@ -5356,13 +5356,13 @@ function UserManagementView({ apiCall, userRole, onBack, showAlert, showConfirm 
           // No email was sent. Keep the modal open and show the link, because it is the only
           // chance the admin has to copy it before closing.
           setCreatedInviteUrl(data.invitationUrl);
-          if (showAlert) showAlert(data.warning || 'Invitation created but no email was sent. Copy the link to share it.', 'warning');
+          if (showAlert) showAlert(data.warning || 'Davetiye oluşturuldu ancak e-posta gönderilmedi. Linki kopyalayıp paylaşabilirsiniz.', 'warning');
         } else {
           setIsSuccess(true);
           setTimeout(() => setIsSuccess(false), 2000);
           setShowInviteModal(false);
           if (data.status === 'failed' && showAlert) {
-            showAlert('Invitation created but email failed to send. You can retry from the invitations list below.', 'warning');
+            showAlert('Davetiye oluşturuldu ancak e-posta gönderilemedi. Davetiyeler listesinden tekrar deneyebilirsiniz.', 'warning');
           }
         }
 
@@ -5370,7 +5370,7 @@ function UserManagementView({ apiCall, userRole, onBack, showAlert, showConfirm 
         fetchInvitations();
       } else {
         const errorData = await res.json().catch(() => ({}));
-        if (showAlert) showAlert(errorData.error || 'Failed to send invitation', 'error');
+        if (showAlert) showAlert(errorData.error || 'Davetiye gönderilemedi.', 'error');
       }
     } catch (e) {
       if (showAlert) showAlert('Error sending invitation', 'error');

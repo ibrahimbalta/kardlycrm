@@ -3966,9 +3966,9 @@ app.post('/api/admin/invitations', requireAuth, requireRole('owner'), apiLimiter
       ...(emailStatus === 'pending' && {
         // Returned so the admin can share the link manually when no email was sent
         invitationUrl: `${APP_URL}/invite/${token}`,
-        warning: 'Invitation created but SMTP is not configured, so no email was sent. Copy the invitation link and share it manually.'
+        warning: 'Davetiye oluşturuldu! SMTP e-posta ayarı yapılmadığı için otomatik mail gönderilmedi; alttaki davet linkini kopyalayıp çalışana iletebilirsiniz.'
       }),
-      ...(emailStatus === 'failed' && { warning: 'Invitation created but email failed to send. You can retry from the admin panel.' })
+      ...(emailStatus === 'failed' && { warning: 'Davetiye oluşturuldu ancak e-posta gönderilemedi. Yönetici panelinden tekrar deneyebilir veya davet linkini paylaşabilirsiniz.' })
     });
 
   } catch (err) {
@@ -4309,8 +4309,8 @@ app.post('/api/admin/invitations/:invitationId/retry', requireAuth, requireRole(
     res.json({
       success: emailStatus === 'sent',
       status: emailStatus,
-      ...(emailStatus === 'pending' && { error: 'SMTP is not configured, so no email was sent.' }),
-      ...(emailStatus === 'failed' && { error: 'Email failed to send. Please check SMTP configuration.' })
+      ...(emailStatus === 'pending' && { error: 'SMTP e-posta ayarı yapılmadığı için mail gönderilmedi.' }),
+      ...(emailStatus === 'failed' && { error: 'E-posta gönderilemedi. Lütfen Süper Admin -> SMTP ayarlarını kontrol edin.' })
     });
 
   } catch (err) {
