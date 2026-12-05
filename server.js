@@ -2949,6 +2949,11 @@ app.post('/api/cards/:slug', requireAuth, apiLimiter, csrfProtection, [
             res.json({ success: true, slug, shortCode: existingShortCode });
           });
         } else {
+          // Only organisation owners can create new corporate cards; members can only update their assigned cards
+          if (req.user.role !== 'owner') {
+            return res.status(403).json({ error: 'Yeni kartvizit oluşturma yetkisi yalnızca kurum yöneticisine aittir.' });
+          }
+
           // Card doesn't exist or has no short code, so this slug is being claimed
           const slugError = getNewSlugError(slug);
           if (slugError) {
@@ -3077,6 +3082,9 @@ app.delete('/api/cards/:slug', requireAuth, apiLimiter, csrfProtection, [
   // Ensure user is authenticated
   if (!req.user.id) {
     return res.status(401).json({ error: 'Unauthorized' });
+  }
+  if (req.user.role !== 'owner') {
+    return res.status(403).json({ error: 'Kartvizit silme yetkisi yalnızca kurum yöneticisine aittir.' });
   }
 
   // Owners may pass ?userId= to delete another user's card within their organisation

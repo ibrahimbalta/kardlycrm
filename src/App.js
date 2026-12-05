@@ -2506,7 +2506,11 @@ const [settings, setSettings] = useState({
                           { id: 'super-admin', label: 'Süper Admin', Icon: ShieldCheck, grad: 'from-slate-800 to-slate-950 shadow-slate-800/25', action: () => { navigate('/super-admin'); window.scrollTo(0, 0); } },
                         ]
                       : []),
-                    { id: 'new-card', label: 'Yeni Kart', Icon: Plus, grad: 'from-pink-600 to-rose-700 shadow-pink-500/25', action: () => setCreateCardModal({ isOpen: true, slug: '', userId: currentUserId }) },
+                    ...(userRole === 'owner'
+                      ? [
+                          { id: 'new-card', label: 'Yeni Kart', Icon: Plus, grad: 'from-pink-600 to-rose-700 shadow-pink-500/25', action: () => setCreateCardModal({ isOpen: true, slug: '', userId: currentUserId }) },
+                        ]
+                      : []),
                   ].map(({ id: tileId, label, Icon, grad, action }) => (
                     <button
                       key={tileId}
@@ -2547,13 +2551,15 @@ const [settings, setSettings] = useState({
                       placeholder="İsim, unvan veya link ara..."
                       className="flex-1 min-w-0 px-3.5 py-2 rounded-full bg-card dark:bg-card-dark ring-1 ring-black/[0.08] dark:ring-white/[0.1] text-xs text-text-primary dark:text-text-primary-dark placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-action"
                     />
-                    <button
-                      type="button"
-                      onClick={() => setCreateCardModal({ isOpen: true, slug: '', userId: currentUserId })}
-                      className="px-3.5 py-2 rounded-full bg-action text-white font-bold text-xs flex items-center gap-1 shadow-md whitespace-nowrap shrink-0"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Yeni Kart
-                    </button>
+                    {userRole === 'owner' && (
+                      <button
+                        type="button"
+                        onClick={() => setCreateCardModal({ isOpen: true, slug: '', userId: currentUserId })}
+                        className="px-3.5 py-2 rounded-full bg-action text-white font-bold text-xs flex items-center gap-1 shadow-md whitespace-nowrap shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Yeni Kart
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -2593,12 +2599,14 @@ const [settings, setSettings] = useState({
                     placeholder="İsim, unvan veya link ara..."
                     className="px-4 py-2.5 rounded-full bg-card dark:bg-card-dark ring-1 ring-black/[0.08] dark:ring-white/[0.1] text-sm text-text-primary dark:text-text-primary-dark placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-action w-64"
                   />
-                  <button
-                    onClick={() => setCreateCardModal({ isOpen: true, slug: '', userId: currentUserId })}
-                    className="px-5 py-2.5 rounded-full bg-action dark:bg-action-dark text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-action/25 hover:bg-action-hover dark:hover:bg-action-hover-dark transition-all whitespace-nowrap"
-                  >
-                    <Plus className="w-4 h-4" /> Yeni Kartvizit
-                  </button>
+                  {userRole === 'owner' && (
+                    <button
+                      onClick={() => setCreateCardModal({ isOpen: true, slug: '', userId: currentUserId })}
+                      className="px-5 py-2.5 rounded-full bg-action dark:bg-action-dark text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-action/25 hover:bg-action-hover dark:hover:bg-action-hover-dark transition-all whitespace-nowrap"
+                    >
+                      <Plus className="w-4 h-4" /> Yeni Kartvizit
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -2837,14 +2845,16 @@ const [settings, setSettings] = useState({
                                     )}
                                   </div>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); handleDelete(card.slug, card.userId); }}
-                                  title="Kartviziti Sil"
-                                  className="absolute top-0 right-0 p-1.5 text-text-muted-subtle hover:text-error-text hover:bg-error-bg dark:hover:bg-error-bg-dark rounded-full transition-colors"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
+                                {userRole === 'owner' && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => { e.stopPropagation(); handleDelete(card.slug, card.userId); }}
+                                    title="Kartviziti Sil"
+                                    className="absolute top-0 right-0 p-1.5 text-text-muted-subtle hover:text-error-text hover:bg-error-bg dark:hover:bg-error-bg-dark rounded-full transition-colors"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                )}
                               </div>
 
                               <div className={`grid ${userRole === 'owner' ? 'grid-cols-3' : 'grid-cols-2'} gap-2 pt-3 border-t border-border-subtle dark:border-border-dark`}>
@@ -2878,25 +2888,31 @@ const [settings, setSettings] = useState({
                           );
                         })}
 
-                        {/* Quick Add Card Tile */}
-                        <button
-                          type="button"
-                          onClick={() => setCreateCardModal({ isOpen: true, slug: '', userId: user.userId || user.userEmail })}
-                          className="min-h-[156px] rounded-2xl border-2 border-dashed border-border dark:border-border-dark hover:border-action bg-card/40 dark:bg-card-dark/40 hover:bg-card dark:hover:bg-card-dark transition-all flex flex-col items-center justify-center gap-2 text-text-muted hover:text-action p-5"
-                        >
-                          <span className="w-10 h-10 rounded-full bg-surface dark:bg-surface-dark flex items-center justify-center">
-                            <Plus className="w-5 h-5" />
-                          </span>
-                          <span className="text-xs font-bold">Yeni Kartvizit Ekle</span>
-                        </button>
+                        {/* Quick Add Card Tile (Owners only) */}
+                        {userRole === 'owner' && (
+                          <button
+                            type="button"
+                            onClick={() => setCreateCardModal({ isOpen: true, slug: '', userId: user.userId || user.userEmail })}
+                            className="min-h-[156px] rounded-2xl border-2 border-dashed border-border dark:border-border-dark hover:border-action bg-card/40 dark:bg-card-dark/40 hover:bg-card dark:hover:bg-card-dark transition-all flex flex-col items-center justify-center gap-2 text-text-muted hover:text-action p-5"
+                          >
+                            <span className="w-10 h-10 rounded-full bg-surface dark:bg-surface-dark flex items-center justify-center">
+                              <Plus className="w-5 h-5" />
+                            </span>
+                            <span className="text-xs font-bold">Yeni Kartvizit Ekle</span>
+                          </button>
+                        )}
                       </div>
                     </section>
                   );
                 })}
 
                 {cardList.length === 0 && (
-                  <div className="py-20 text-center text-text-muted dark:text-text-muted-dark bg-card dark:bg-card-dark rounded-3xl border-2 border-dashed border-border dark:border-border-dark">
-                    Henüz kartvizit yok. Başlamak için <strong>"Yeni Kartvizit"</strong> butonuna tıklayın.
+                  <div className="py-20 text-center text-text-muted dark:text-text-muted-dark bg-card dark:bg-card-dark rounded-3xl border-2 border-dashed border-border dark:border-border-dark px-6">
+                    {userRole === 'owner' ? (
+                      <>Henüz kartvizit yok. Başlamak için <strong>"Yeni Kartvizit"</strong> butonuna tıklayın.</>
+                    ) : (
+                      <>Henüz size atanmış bir kartvizit yok. Kurum yöneticiniz sizin için bir kartvizit oluşturduğunda burada görünecektir.</>
+                    )}
                   </div>
                 )}
               </div>
@@ -3084,13 +3100,13 @@ const [settings, setSettings] = useState({
               <div className="w-16 h-16 bg-link-bg dark:bg-link-bg-dark rounded-full flex items-center justify-center mx-auto mb-4">
                 <User className="w-8 h-8 text-action dark:text-action-dark" />
               </div>
-              <h2 className="text-xl font-bold text-text-primary dark:text-text-primary-dark mb-2">Henüz bir kartvizitiniz yok</h2>
-              <p className="text-text-secondary dark:text-text-muted-dark mb-6">Başlamak için ilk dijital kartvizitinizi oluşturun.</p>
+              <h2 className="text-xl font-bold text-text-primary dark:text-text-primary-dark mb-2">Henüz size atanmış bir kartvizit yok</h2>
+              <p className="text-text-secondary dark:text-text-muted-dark mb-6">Kurum yöneticiniz sizin için bir dijital kartvizit oluşturduğunda buradan bilgilerinizi düzenleyebilir ve gelen lead’lerinizi takip edebilirsiniz.</p>
               <button
-                onClick={() => setCreateCardModal({ isOpen: true, slug: '' })}
+                onClick={() => navigate('/people?tab=leads')}
                 className="w-full px-4 py-3 bg-action dark:bg-action-dark text-white rounded-button font-bold hover:bg-action-hover dark:hover:bg-action-hover-dark flex items-center justify-center gap-2"
               >
-                <Plus className="w-4 h-4" /> Kartvizit Oluştur
+                <Sparkles className="w-4 h-4" /> Lead Panelimi Aç
               </button>
               <button
                 onClick={() => navigate('/account')}
