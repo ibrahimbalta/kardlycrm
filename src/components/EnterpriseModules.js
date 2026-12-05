@@ -1225,6 +1225,8 @@ export function AdminEnterpriseHub({
   onCardsChanged,
   cardList = [],
   orgName = '',
+  compact = false,
+  defaultLeadSlug = '',
 }) {
   const isOwner = userRole === 'owner';
 
@@ -1519,10 +1521,12 @@ export function AdminEnterpriseHub({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-extrabold text-text-primary dark:text-text-primary-dark">
-              Mini-CRM &amp; Lead Takip Havuzu
+              {isOwner ? 'Mini-CRM & Lead Takip Havuzu' : 'Leadlerim & Müşteri Takibi'}
             </h2>
             <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
-              KVKK onaylı müşteri kayıtlarını satış aşamalarına göre takip edin, not ekleyin ve tek tıkla dönüş yapın.
+              {isOwner
+                ? 'KVKK onaylı müşteri kayıtlarını satış aşamalarına göre takip edin, not ekleyin ve tek tıkla dönüş yapın.'
+                : 'Kartvizitinizden gelen veya taradığınız KVKK onaylı müşteri kayıtlarını takip edin, not ekleyin ve tek tıkla dönüş yapın.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1545,6 +1549,7 @@ export function AdminEnterpriseHub({
           isOpen={showScannerModal}
           onClose={() => setShowScannerModal(false)}
           cardList={cardList}
+          defaultSlug={defaultLeadSlug}
           onSaved={loadLeads}
           showAlert={showAlert}
           apiCall={apiCall}
@@ -1595,7 +1600,7 @@ export function AdminEnterpriseHub({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className={compact ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'}>
             {leads.map((lead) => {
               const stageMeta = getStageMeta(lead.status);
               const isEditingNote = editingLeadId === lead.id;
@@ -1785,7 +1790,7 @@ export function AdminEnterpriseHub({
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-xl font-extrabold text-text-primary dark:text-text-primary-dark">
-              Kurumsal Kartvizit Analitiği
+              {isOwner ? 'Kurumsal Kartvizit Analitiği' : 'Kartvizit İstatistiklerim'}
             </h2>
             <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
               KVKK dostu anonim görüntülenme, rehbere kaydetme ve saha etkileşim istatistikleri.

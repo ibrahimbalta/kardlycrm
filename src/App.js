@@ -1146,20 +1146,24 @@ const [settings, setSettings] = useState({
                 navigate('/super-admin', { replace: true });
                 return;
               }
+              const requestedTab = new URLSearchParams(location.search).get('tab');
+              if (['cards', 'leads', 'analytics', 'branches', 'bulk'].includes(requestedTab)) {
+                setDashboardTab(requestedTab);
+                setMobileMenuOpen(false);
+              }
               // Determine view based on role and route
               if (authResult.userData.role === 'member') {
-                if (authResult.cardList.length === 0) {
+                if (authResult.cardList.length === 0 && !['leads', 'analytics'].includes(requestedTab)) {
                   setView('member-empty');
                 } else {
-                  // Navigate to first card editor (explicit navigation)
-                  const firstCard = authResult.cardList[0];
-                  navigate(`/people/edit/${firstCard.slug}`, { replace: true });
+                  setView('admin-dashboard');
                 }
+                document.title = "Üye Paneli & Leadlerim";
               } else {
                 // Owner - show dashboard
                 setView('admin-dashboard');
+                document.title = "Admin Dashboard";
               }
-          document.title = "Admin Dashboard";
             } else {
               // Not authenticated, redirect to login (explicit redirect)
               navigate('/login', { replace: true });
@@ -1176,7 +1180,7 @@ const [settings, setSettings] = useState({
         document.title = "Initial Setup";
       });
     }
-  }, [location.pathname, navigate]);
+  }, [location.pathname, location.search, navigate]);
 
 
   // checkSession: Only checks whether the current session is valid (no navigation)
@@ -2341,6 +2345,7 @@ const [settings, setSettings] = useState({
         const groupedUsers = groupCardsByUser(cardList);
         const totalCards = cardList.filter(c => c.slug).length;
         const totalUsers = groupedUsers.length;
+        const totalLeadsCount = cardList.reduce((sum, c) => sum + (c.leadsCount || 0), 0);
         const searchTerm = dashboardSearch.trim().toLowerCase();
 
         const getPreferredCardPath = (card) => (
@@ -2460,13 +2465,26 @@ const [settings, setSettings] = useState({
                 {/* Compact Mobile Quick Stats */}
                 <div className="grid grid-cols-2 gap-2">
                   <div className="p-3 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm">
-                    <div className="text-[11px] font-semibold text-text-muted dark:text-text-muted-dark">Toplam Kartvizit</div>
+                    <div className="text-[11px] font-semibold text-text-muted dark:text-text-muted-dark">
+                      {userRole === 'owner' ? 'Toplam Kartvizit' : 'Kartvizitim'}
+                    </div>
                     <div className="text-xl font-extrabold text-text-primary dark:text-text-primary-dark mt-0.5">{totalCards}</div>
                   </div>
-                  <div className="p-3 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm">
-                    <div className="text-[11px] font-semibold text-text-muted dark:text-text-muted-dark">Ekip Üyesi</div>
-                    <div className="text-xl font-extrabold text-text-primary dark:text-text-primary-dark mt-0.5">{totalUsers}</div>
-                  </div>
+                  {userRole === 'owner' ? (
+                    <div className="p-3 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm">
+                      <div className="text-[11px] font-semibold text-text-muted dark:text-text-muted-dark">Ekip Üyesi</div>
+                      <div className="text-xl font-extrabold text-text-primary dark:text-text-primary-dark mt-0.5">{totalUsers}</div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => { setDashboardTab('leads'); setMobileMenuOpen(false); window.scrollTo(0, 0); }}
+                      className="p-3 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm text-left hover:ring-action transition-all"
+                    >
+                      <div className="text-[11px] font-semibold text-text-muted dark:text-text-muted-dark">Toplanan Lead</div>
+                      <div className="text-xl font-extrabold text-rose-600 dark:text-rose-400 mt-0.5">{totalLeadsCount}</div>
+                    </button>
+                  )}
                 </div>
 
                 {/* Mobile Colorful Square App Launcher Grid */}
@@ -2544,10 +2562,12 @@ const [settings, setSettings] = useState({
               <div className="hidden sm:flex flex-col md:flex-row md:items-end justify-between gap-4 min-w-0">
                 <div className="min-w-0">
                   <h1 className="text-3xl font-extrabold text-text-primary dark:text-text-primary-dark tracking-tight">
-                    Kartvizitler
+                    {userRole === 'owner' ? 'Kartvizitler' : 'Kartvizitim & Panel'}
                   </h1>
                   <p className="text-sm text-text-muted dark:text-text-muted-dark mt-1">
-                    Dijital kartvizitlerinizi oluşturun, düzenleyin ve tek tıkla paylaşın.
+                    {userRole === 'owner'
+                      ? 'Dijital kartvizitlerinizi oluşturun, düzenleyin ve tek tıkla paylaşın.'
+                      : 'Kartvizitinizi düzenleyin, gelen müşteri kayıtlarını (lead) ve etkileşimleri takip edin.'}
                   </p>
                   {settings?.org_slug && (
                     <div className="mt-2 flex flex-wrap items-center gap-2 max-w-full">
@@ -2631,13 +2651,26 @@ const [settings, setSettings] = useState({
                   {/* Compact Stats Strip (Desktop; mobile shows stats on launcher home) */}
                   <div className="hidden sm:grid sm:grid-cols-3 gap-3">
                     <div className="p-4 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm">
-                      <div className="text-xs font-semibold text-text-muted dark:text-text-muted-dark">Toplam Kartvizit</div>
+                      <div className="text-xs font-semibold text-text-muted dark:text-text-muted-dark">
+                        {userRole === 'owner' ? 'Toplam Kartvizit' : 'Kartvizitim'}
+                      </div>
                       <div className="text-2xl font-extrabold text-text-primary dark:text-text-primary-dark mt-1">{totalCards}</div>
                     </div>
-                    <div className="p-4 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm">
-                      <div className="text-xs font-semibold text-text-muted dark:text-text-muted-dark">Ekip Üyesi</div>
-                      <div className="text-2xl font-extrabold text-text-primary dark:text-text-primary-dark mt-1">{totalUsers}</div>
-                    </div>
+                    {userRole === 'owner' ? (
+                      <div className="p-4 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm">
+                        <div className="text-xs font-semibold text-text-muted dark:text-text-muted-dark">Ekip Üyesi</div>
+                        <div className="text-2xl font-extrabold text-text-primary dark:text-text-primary-dark mt-1">{totalUsers}</div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setDashboardTab('leads')}
+                        className="p-4 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm text-left hover:ring-action transition-all"
+                      >
+                        <div className="text-xs font-semibold text-text-muted dark:text-text-muted-dark">Toplanan Lead</div>
+                        <div className="text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-1">{totalLeadsCount}</div>
+                      </button>
+                    )}
                     <div className="col-span-2 sm:col-span-1 p-4 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm">
                       <div className="text-xs font-semibold text-text-muted dark:text-text-muted-dark">Aktif Kurum</div>
                       <div className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark mt-1 truncate">
@@ -2794,9 +2827,13 @@ const [settings, setSettings] = useState({
                                       </span>
                                     )}
                                     {card.leadsCount > 0 && (
-                                      <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300">
+                                      <button
+                                        type="button"
+                                        onClick={() => { setDashboardTab('leads'); setMobileMenuOpen(false); }}
+                                        className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 hover:opacity-80"
+                                      >
                                         {card.leadsCount} lead
-                                      </span>
+                                      </button>
                                     )}
                                   </div>
                                 </div>
@@ -3092,11 +3129,15 @@ const [settings, setSettings] = useState({
           <EditorView 
             data={data} 
             setData={setData} 
-            onBack={() => { navigate('/people'); fetchCardList(); }} 
+            onBack={() => { setDashboardTab('cards'); navigate('/people'); fetchCardList(); }} 
+            onOpenPanelTab={(tab) => { setDashboardTab(tab); setMobileMenuOpen(false); navigate('/people'); fetchCardList(); }}
             onSave={handleSave}
             slug={currentSlug}
             settings={settings}
             csrfToken={csrfToken}
+            apiCall={apiCall}
+            userRole={userRole}
+            cardList={cardList}
             showAlert={showAlert}
             darkMode={darkMode}
             toggleDarkMode={toggleDarkMode}
@@ -4507,10 +4548,11 @@ function SortableLinkItem({ link, children }) {
   return children({ setNodeRef, style, attributes, listeners });
 }
 
-function EditorView({ data, setData, onBack, onSave, slug, settings, csrfToken, showAlert, darkMode, toggleDarkMode, isSaving, isSuccess, onLogout, onAccount }) {
+function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, settings, csrfToken, apiCall, userRole, cardList = [], showAlert, darkMode, toggleDarkMode, isSaving, isSuccess, onLogout, onAccount }) {
   const [activeTab, setActiveTab] = useState('details');
   const [isUploading, setIsUploading] = useState(false);
   const [orgBranches, setOrgBranches] = useState([]);
+  const matchingCardLeadsCount = (cardList || []).find(c => c.slug === slug)?.leadsCount || 0;
 
   useEffect(() => {
     fetch(`${API_ENDPOINT}/admin/branches`, { credentials: 'include' })
@@ -4617,8 +4659,16 @@ function EditorView({ data, setData, onBack, onSave, slug, settings, csrfToken, 
     <div className="min-h-screen bg-main dark:bg-main-dark bg-main-texture flex flex-col lg:flex-row">
       <div className="w-full lg:w-1/2 bg-card dark:bg-card-dark border-r border-border dark:border-border-dark h-auto lg:h-screen overflow-y-auto flex flex-col">
         <div className="p-4 sm:p-6 border-b border-border-subtle dark:border-border-dark flex items-center justify-between gap-2 bg-card dark:bg-card-dark sticky top-0 z-10">
-          <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
-             {!onLogout && <button onClick={onBack} className="p-2 shrink-0 hover:bg-surface dark:hover:bg-surface-dark rounded-full text-text-muted dark:text-text-muted-dark"><ArrowLeft className="w-5 h-5"/></button>}
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+             <button
+               type="button"
+               onClick={onBack}
+               title="Yönetim Paneline Dön"
+               className="inline-flex items-center gap-1 px-2.5 py-1.5 shrink-0 bg-surface dark:bg-surface-dark hover:opacity-85 rounded-full text-xs font-bold text-text-primary dark:text-text-primary-dark border border-border dark:border-border-dark transition-opacity"
+             >
+               <ArrowLeft className="w-4 h-4 text-action" />
+               <span className="hidden sm:inline">Panelim</span>
+             </button>
              <div className="min-w-0 flex-1">
                <h1 className="text-base sm:text-xl font-bold text-text-primary dark:text-text-primary-dark truncate">Düzenleniyor: {slug}</h1>
                {slug && (
@@ -4675,11 +4725,68 @@ function EditorView({ data, setData, onBack, onSave, slug, settings, csrfToken, 
                 {id:'links',label:'Linkler'},
                 {id:'images',label:'Görseller'},
                 {id:'sharing',label:'Paylaşım'},
-                {id:'privacy',label:'Gizlilik'}
-              ].map(({id: tab, label}) => (
-                <button key={tab} onClick={() => setActiveTab(tab)} className={`sm:flex-1 py-2 px-1.5 sm:px-2 text-xs sm:text-sm font-semibold rounded-button transition-all truncate ${activeTab === tab ? 'bg-card dark:bg-card-dark shadow text-text-primary dark:text-text-primary-dark' : 'text-text-muted dark:text-text-muted-dark hover:text-text-primary dark:hover:text-text-primary-dark'}`}>{label}</button>
+                {id:'privacy',label:'Gizlilik'},
+                {id:'leads',label:'Leadlerim', badge: matchingCardLeadsCount}
+              ].map(({id: tab, label, badge}) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveTab(tab)}
+                  className={`${tab === 'leads' ? 'col-span-3 sm:col-span-1' : ''} sm:flex-1 py-2 px-1.5 sm:px-2 text-xs sm:text-sm font-semibold rounded-button transition-all truncate inline-flex items-center justify-center gap-1 ${
+                    activeTab === tab
+                      ? 'bg-card dark:bg-card-dark shadow text-text-primary dark:text-text-primary-dark'
+                      : tab === 'leads'
+                        ? 'text-action dark:text-action-dark bg-action/10 hover:bg-action/15'
+                        : 'text-text-muted dark:text-text-muted-dark hover:text-text-primary dark:hover:text-text-primary-dark'
+                  }`}
+                >
+                  <span>{label}</span>
+                  {badge > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white leading-none">
+                      {badge}
+                    </span>
+                  )}
+                </button>
               ))}
            </div>
+
+           {activeTab === 'leads' && apiCall && (
+             <div className="space-y-4">
+               {onOpenPanelTab && (
+                 <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark">
+                   <span className="text-xs text-text-secondary dark:text-text-secondary-dark font-medium">
+                     Tüm istatistik ve tam ekran görünüm için:
+                   </span>
+                   <div className="flex items-center gap-2">
+                     <button
+                       type="button"
+                       onClick={() => onOpenPanelTab('leads')}
+                       className="px-3 py-1.5 rounded-full bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs font-bold text-text-primary dark:text-text-primary-dark hover:border-action transition-colors"
+                     >
+                       Tam Ekran Lead Paneli
+                     </button>
+                     <button
+                       type="button"
+                       onClick={() => onOpenPanelTab('analytics')}
+                       className="px-3 py-1.5 rounded-full bg-action/10 text-action text-xs font-bold hover:bg-action hover:text-white transition-colors"
+                     >
+                       Analitik
+                     </button>
+                   </div>
+                 </div>
+               )}
+               <AdminEnterpriseHub
+                 activeSection="leads"
+                 compact={true}
+                 defaultLeadSlug={slug}
+                 apiCall={apiCall}
+                 userRole={userRole}
+                 showAlert={showAlert}
+                 cardList={cardList}
+                 orgName={settings?.default_organisation || ''}
+               />
+             </div>
+           )}
 
            {activeTab === 'business' && (
              <TurkeyBusinessEditor
