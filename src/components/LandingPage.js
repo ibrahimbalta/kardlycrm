@@ -4,8 +4,9 @@ import {
   Mail, Phone, QrCode, Download, MessageCircle, Sun, Moon,
   ArrowUpRight, Check, X, Briefcase, Lock, Unlock,
   ChevronDown, Menu, Sparkles, Building2, Users, ShieldCheck,
-  MapPin, ShoppingBag, Copy, CheckCircle2, Layers, Sliders,
-  BadgeCheck, RefreshCw, Compass, CreditCard
+  MapPin, ShoppingBag, Copy, CheckCircle2, Layers,
+  BadgeCheck, RefreshCw, Compass, CreditCard, Monitor,
+  BarChart3, Camera, FileSpreadsheet, Zap, Award
 } from 'lucide-react';
 import { SUPPORTED_LANGS, TRANSLATIONS } from '../i18n';
 import { DEFAULT_PLANS } from '../plans';
@@ -397,6 +398,8 @@ export default function LandingPage({
   const [paletteId, setPaletteId] = useState('kardly');
   const [brandLocked, setBrandLocked] = useState(true);
   const [showQr, setShowQr] = useState(false);
+  const [heroMode, setHeroMode] = useState('card'); // card | zoombg | signature
+  const [activeSuiteTab, setActiveSuiteTab] = useState('fleet'); // fleet | zoombg | signature | ocr | analytics
 
   // Governance Interactive States
   const [syncApplied, setSyncApplied] = useState(false);
@@ -587,26 +590,32 @@ export default function LandingPage({
           </AnimatePresence>
         </header>
 
-        {/* B2B CORPORATE HERO + LIVE CORPORATE FLEET CONSOLE */}
-        <section id="top" className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-16 lg:pt-14 lg:pb-24">
-          <div className="grid lg:grid-cols-12 gap-10 lg:gap-9 items-start">
-            {/* Left Editorial Column (6 cols) */}
-            <div className="lg:col-span-6 space-y-7 pt-2">
-              <motion.div
+        {/* B2B CORPORATE HERO + LIVE CORPORATE STUDIO CONSOLE */}
+        <section id="top" className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-14 lg:pt-12 lg:pb-20">
+          <div className="grid lg:grid-cols-12 gap-9 lg:gap-10 items-center">
+            {/* Left Editorial Column (5 cols — clean, spacious, Brevo-grade SaaS clarity) */}
+            <div className="lg:col-span-5 space-y-6 min-w-0">
+              <motion.a
+                href="#suite"
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45 }}
-                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FFF1F6] dark:bg-[#23142E] border border-[#FECDD3] dark:border-[#4A1F4B] text-[11px] font-extrabold tracking-[0.12em] uppercase text-[#F43F7A]"
+                className="flex sm:inline-flex items-center gap-2 p-1 pr-3 rounded-full bg-white dark:bg-[#141933] border border-[#E7E1F2] dark:border-[#262E59] shadow-sm hover:border-[#F43F7A] transition-colors max-w-full min-w-0 overflow-hidden"
               >
-                <Building2 className="w-3.5 h-3.5" />
-                <span>{t.hero.eyebrow}</span>
-              </motion.div>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#F43F7A] text-white text-[10px] font-extrabold tracking-wider uppercase shrink-0">
+                  {t.hero.announcementTag || 'YENİ'}
+                </span>
+                <span className="text-[11px] sm:text-xs font-bold text-[#3B4263] dark:text-[#CBD5E1] truncate min-w-0 flex-1">
+                  {t.hero.announcementText || t.hero.eyebrow}
+                </span>
+                <ArrowUpRight className="w-3.5 h-3.5 text-[#F43F7A] shrink-0" />
+              </motion.a>
 
               <motion.h1
                 initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.65, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-                className="text-4xl sm:text-5xl lg:text-[3.6rem] font-extrabold tracking-[-0.035em] leading-[1.06] text-[#111633] dark:text-white"
+                className="text-[2.15rem] sm:text-5xl lg:text-[3.35rem] font-extrabold tracking-[-0.035em] leading-[1.08] text-[#111633] dark:text-white break-words"
               >
                 {t.hero.titleStart}{' '}
                 <span className="text-[#F43F7A]">{t.hero.titleAccent}</span>
@@ -617,7 +626,7 @@ export default function LandingPage({
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.65, delay: 0.14 }}
-                className="text-base sm:text-lg text-[#475070] dark:text-[#94A3B8] max-w-xl leading-relaxed"
+                className="text-base sm:text-[17px] text-[#475070] dark:text-[#94A3B8] leading-relaxed"
               >
                 {t.hero.subtitle}
               </motion.p>
@@ -627,7 +636,7 @@ export default function LandingPage({
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.65, delay: 0.2 }}
-                className="flex flex-wrap items-center gap-3.5"
+                className="flex flex-wrap items-center gap-3"
               >
                 {isAuthenticated ? (
                   <MagneticButton
@@ -657,39 +666,68 @@ export default function LandingPage({
                 )}
               </motion.div>
 
-              {/* Interactive Corporate Configurator Strip */}
+              {/* Trust Bullets */}
               <motion.div
-                initial={{ opacity: 0, y: 16 }}
+                initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.65, delay: 0.28 }}
-                className="p-4 sm:p-5 rounded-3xl bg-white/95 dark:bg-[#11152B]/95 border border-[#E7E1F2] dark:border-[#22294D] shadow-sm space-y-4 max-w-xl"
+                transition={{ duration: 0.55, delay: 0.24 }}
+                className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#475070] dark:text-[#94A3B8] flex items-center gap-1.5">
-                    <Sliders className="w-3.5 h-3.5 text-[#F43F7A]" />
-                    {t.hero.configLabel}
-                  </span>
-                </div>
-
-                {/* Company Name + Theme Swatches */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                  <div className="sm:col-span-7">
-                    <label className="block text-[11px] font-bold text-[#64708C] dark:text-[#94A3B8] mb-1">
-                      {t.hero.companyLabel}
-                    </label>
-                    <input
-                      type="text"
-                      value={companyInput}
-                      onChange={(e) => setCompanyInput(e.target.value)}
-                      placeholder={t.hero.companyPlaceholder}
-                      className="w-full px-3.5 py-2 rounded-xl bg-[#FAF9FC] dark:bg-[#0B0F23] border border-[#E7E1F2] dark:border-[#242C54] text-sm font-semibold focus:outline-none focus:border-[#F43F7A]"
-                    />
+                {(t.hero.trustBullets || []).map((bullet) => (
+                  <div key={bullet} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475070] dark:text-[#CBD5E1]">
+                    <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />
+                    <span>{bullet}</span>
                   </div>
-                  <div className="sm:col-span-5">
-                    <div className="text-[11px] font-bold text-[#64708C] dark:text-[#94A3B8] mb-1.5">
-                      {t.hero.themeLabel}
+                ))}
+              </motion.div>
+
+              {/* Executive Metrics Strip */}
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-4 pt-4 border-t border-[#E7E1F2] dark:border-[#22294D]">
+                {t.hero.metrics.map((m, i) => (
+                  <div key={i} className="min-w-0">
+                    <div className="text-lg sm:text-2xl font-extrabold tracking-tight text-[#111633] dark:text-white">{m.value}</div>
+                    <div className="text-[11px] sm:text-xs text-[#64708C] dark:text-[#94A3B8] mt-0.5 leading-snug">{m.label}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Right Interactive Corporate Studio Console (7 cols) */}
+            <div className="lg:col-span-7 min-w-0">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.97, y: 18 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ duration: 0.7, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+                className="rounded-[28px] sm:rounded-[32px] p-3.5 sm:p-5 bg-white/95 dark:bg-[#11152B]/95 border border-[#E7E1F2] dark:border-[#242C54] shadow-[0_30px_80px_rgba(17,22,51,0.10)] dark:shadow-[0_30px_80px_rgba(0,0,0,0.45)] space-y-3.5 sm:space-y-4 overflow-hidden"
+              >
+                {/* Console Top Bar + Quick Company Input */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#F0ECF8] dark:border-[#1E2547]">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div
+                      className="w-9 h-9 rounded-2xl flex items-center justify-center text-white font-extrabold text-sm shrink-0 shadow-sm"
+                      style={{ background: activePalette.gradient }}
+                    >
+                      {companyName.charAt(0).toUpperCase()}
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="min-w-0 flex-1">
+                      <input
+                        type="text"
+                        value={companyInput}
+                        onChange={(e) => setCompanyInput(e.target.value)}
+                        placeholder={t.hero.companyPlaceholder}
+                        aria-label={t.hero.companyLabel}
+                        className="w-full max-w-[220px] px-2.5 py-1 rounded-lg bg-[#FAF9FC] dark:bg-[#0B0F23] border border-[#E7E1F2] dark:border-[#242C54] text-xs font-extrabold text-[#111633] dark:text-white focus:outline-none focus:border-[#F43F7A]"
+                      />
+                      <div className="text-[10px] text-[#64708C] dark:text-[#94A3B8] flex items-center gap-1.5 mt-1 truncate">
+                        <span className="font-bold text-[#059669] dark:text-[#34D399] truncate">{t.hero.consoleStaffCount}</span>
+                        <span>·</span>
+                        <span className="font-semibold shrink-0" style={{ color: activePalette.accent }}>{activeTemplate.name}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
+                    <div className="flex items-center gap-1">
                       {BRAND_PALETTES.map((p) => (
                         <button
                           key={p.id}
@@ -697,104 +735,84 @@ export default function LandingPage({
                           onClick={() => setPaletteId(p.id)}
                           title={p.name}
                           aria-label={p.name}
-                          className={`w-7 h-7 rounded-full border-2 transition-transform ${
+                          className={`w-5 h-5 rounded-full border-2 transition-transform ${
                             paletteId === p.id
                               ? 'scale-110 border-[#111633] dark:border-white shadow-sm'
-                              : 'border-transparent opacity-75 hover:opacity-100'
+                              : 'border-transparent opacity-70 hover:opacity-100'
                           }`}
                           style={{ background: p.gradient }}
                         />
                       ))}
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setBrandLocked((v) => !v)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[10px] font-bold border transition-colors shrink-0 ${
+                        brandLocked
+                          ? 'bg-[#FFF1F6] dark:bg-[#2A142D] border-[#FECDD3] dark:border-[#4D2047] text-[#F43F7A]'
+                          : 'bg-[#ECFDF5] dark:bg-[#0D2E25] border-[#A7F3D0] dark:border-[#164E3D] text-[#059669] dark:text-[#34D399]'
+                      }`}
+                    >
+                      {brandLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                      <span>{brandLocked ? t.hero.lockActive : t.hero.lockOpen}</span>
+                    </button>
                   </div>
                 </div>
 
-                {/* 6 Corporate Template Selector */}
-                <div>
-                  <div className="text-[11px] font-bold text-[#64708C] dark:text-[#94A3B8] mb-1.5">
-                    {t.hero.templateLabel}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(t.templatesShowcase?.styles || []).map((st) => {
-                      const active = templateId === st.id;
+                {/* Studio Output Mode Switcher + Template Strip */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="grid grid-cols-3 sm:inline-flex p-1 rounded-2xl sm:rounded-full bg-[#F4F1FA] dark:bg-[#0B0F23] border border-[#E7E1F2] dark:border-[#22294D] w-full sm:w-auto gap-0.5">
+                    {[
+                      { id: 'card', label: t.hero.studioTabs?.card || 'Dijital Kart', icon: Layers },
+                      { id: 'zoombg', label: t.hero.studioTabs?.zoombg || 'Zoom / Meet', icon: Monitor },
+                      { id: 'signature', label: t.hero.studioTabs?.signature || 'E-Posta İmza', icon: Mail },
+                    ].map((tab) => {
+                      const TabIcon = tab.icon;
+                      const active = heroMode === tab.id;
                       return (
                         <button
-                          key={st.id}
+                          key={tab.id}
                           type="button"
-                          onClick={() => setTemplateId(st.id)}
-                          className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
+                          onClick={() => setHeroMode(tab.id)}
+                          className={`inline-flex items-center justify-center gap-1 px-1.5 sm:px-3 py-1.5 rounded-xl sm:rounded-full text-[10px] sm:text-[11px] font-bold transition-all min-w-0 ${
                             active
                               ? 'bg-[#111633] dark:bg-[#F43F7A] text-white shadow-sm'
-                              : 'bg-[#F4F1FA] dark:bg-[#1B2142] text-[#475070] dark:text-[#CBD5E1] hover:text-[#F43F7A]'
+                              : 'text-[#64708C] dark:text-[#94A3B8] hover:text-[#111633] dark:hover:text-white'
                           }`}
                         >
-                          {st.name}
+                          <TabIcon className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{tab.label}</span>
                         </button>
                       );
                     })}
                   </div>
-                </div>
-              </motion.div>
 
-              {/* Metrics Strip */}
-              <div className="grid grid-cols-3 gap-5 pt-2 border-t border-[#E7E1F2] dark:border-[#22294D] max-w-xl">
-                {t.hero.metrics.map((m, i) => (
-                  <div key={i} className="pt-3">
-                    <div className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#111633] dark:text-white">{m.value}</div>
-                    <div className="text-xs text-[#64708C] dark:text-[#94A3B8] mt-0.5 leading-snug">{m.label}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Right Interactive Corporate Fleet Console (6 cols) */}
-            <div className="lg:col-span-6">
-              <motion.div
-                initial={{ opacity: 0, scale: 0.97, y: 18 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                transition={{ duration: 0.7, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
-                className="rounded-[32px] p-4 sm:p-5 bg-white/95 dark:bg-[#11152B]/95 border border-[#E7E1F2] dark:border-[#242C54] shadow-[0_30px_80px_rgba(17,22,51,0.10)] dark:shadow-[0_30px_80px_rgba(0,0,0,0.45)] space-y-4"
-              >
-                {/* Console Top Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F0ECF8] dark:border-[#1E2547]">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div
-                      className="w-9 h-9 rounded-2xl flex items-center justify-center text-white font-extrabold text-sm shrink-0 shadow-sm"
-                      style={{ background: activePalette.gradient }}
-                    >
-                      {companyName.charAt(0).toUpperCase()}
+                  {heroMode === 'card' && (
+                    <div className="flex flex-wrap gap-1">
+                      {(t.templatesShowcase?.styles || []).map((st) => {
+                        const active = templateId === st.id;
+                        return (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => setTemplateId(st.id)}
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all ${
+                              active
+                                ? 'bg-[#F43F7A] text-white shadow-sm'
+                                : 'bg-[#FAF9FC] dark:bg-[#1B2142] text-[#475070] dark:text-[#CBD5E1] hover:text-[#F43F7A]'
+                            }`}
+                          >
+                            {TEMPLATE_META[st.id]?.shortLabel || st.name}
+                          </button>
+                        );
+                      })}
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-extrabold text-sm truncate text-[#111633] dark:text-white">{companyName}</span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#10B981]/15 text-[#059669] dark:text-[#34D399] shrink-0">
-                          {t.hero.consoleStaffCount}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-[#64708C] dark:text-[#94A3B8] flex items-center gap-1.5">
-                        <span>{t.hero.consoleBadge}</span>
-                        <span>·</span>
-                        <span className="font-semibold" style={{ color: activePalette.accent }}>{activeTemplate.name}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setBrandLocked((v) => !v)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold border transition-colors ${
-                      brandLocked
-                        ? 'bg-[#FFF1F6] dark:bg-[#2A142D] border-[#FECDD3] dark:border-[#4D2047] text-[#F43F7A]'
-                        : 'bg-[#ECFDF5] dark:bg-[#0D2E25] border-[#A7F3D0] dark:border-[#164E3D] text-[#059669] dark:text-[#34D399]'
-                    }`}
-                  >
-                    {brandLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-                    <span>{brandLocked ? t.hero.lockActive : t.hero.lockOpen}</span>
-                  </button>
+                  )}
                 </div>
 
-                {/* Department Switcher Tabs */}
-                <div className="grid grid-cols-3 gap-2">
+                {/* Department / Persona Switcher */}
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                   {personas.map((p, idx) => {
                     const active = idx === selectedPersonaIdx;
                     return (
@@ -805,7 +823,7 @@ export default function LandingPage({
                           setSelectedPersonaIdx(idx);
                           setShowQr(false);
                         }}
-                        className={`p-2 rounded-2xl border text-left transition-all flex items-center gap-2 ${
+                        className={`p-1.5 sm:p-2 rounded-2xl border text-left transition-all flex items-center gap-1.5 sm:gap-2 min-w-0 overflow-hidden ${
                           active
                             ? 'bg-[#111633] dark:bg-[#1E254B] text-white border-[#111633] dark:border-[#F43F7A] shadow-md'
                             : 'bg-[#FAF9FC] dark:bg-[#0B0F23] text-[#475070] dark:text-[#94A3B8] border-[#E7E1F2] dark:border-[#22294D] hover:border-[#F43F7A]/60'
@@ -814,7 +832,7 @@ export default function LandingPage({
                         <img
                           src={p.avatar}
                           alt={p.name}
-                          className="w-8 h-8 rounded-full object-cover shrink-0 border border-white/40"
+                          className="w-6 h-6 sm:w-8 sm:h-8 rounded-full object-cover shrink-0 border border-white/40"
                         />
                         <div className="min-w-0">
                           <div className="text-[11px] font-extrabold truncate">{p.dept}</div>
@@ -827,84 +845,423 @@ export default function LandingPage({
                   })}
                 </div>
 
-                {/* Live Split: Featured Employee Card + Synced Team Queue */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-                  <div className="sm:col-span-7">
-                    <TiltCard>
-                      <LiveCorporateCardPreview
-                        templateId={templateId}
-                        palette={activePalette}
-                        companyName={companyName}
-                        persona={activePersona}
-                        showQr={showQr}
-                        onToggleQr={() => setShowQr((v) => !v)}
-                        onPrimaryAction={isAuthenticated ? onDashboard : onRegister}
-                        tHero={t.hero}
-                      />
-                    </TiltCard>
-                  </div>
-
-                  {/* Synchronized Peer Cards Rail */}
-                  <div className="sm:col-span-5 space-y-2.5">
-                    <div className="px-3 py-2 rounded-2xl bg-[#FAF9FC] dark:bg-[#0B0F23] border border-[#E7E1F2] dark:border-[#22294D] flex items-center justify-between">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#64708C] dark:text-[#94A3B8]">
-                        {t.hero.consoleSyncBadge}
-                      </span>
-                      <RefreshCw className="w-3.5 h-3.5 text-[#10B981]" />
-                    </div>
-
-                    {personas.map((peer, idx) => {
-                      const isCurrent = idx === selectedPersonaIdx;
-                      return (
-                        <button
-                          key={peer.slug}
-                          type="button"
-                          onClick={() => {
-                            setSelectedPersonaIdx(idx);
-                            setShowQr(false);
-                          }}
-                          className={`w-full text-left p-2.5 rounded-2xl border transition-all flex items-center gap-2.5 ${
-                            isCurrent
-                              ? 'border-[#F43F7A] bg-[#FFF1F6]/60 dark:bg-[#23142E]/70 shadow-sm'
-                              : 'border-[#E7E1F2] dark:border-[#22294D] bg-white dark:bg-[#0D1126] hover:border-[#F43F7A]/50'
-                          }`}
-                        >
-                          <div
-                            className="w-1.5 self-stretch rounded-full shrink-0"
-                            style={{ background: activePalette.gradient }}
+                {/* Live Studio Viewport */}
+                <AnimatePresence mode="wait">
+                  {heroMode === 'card' && (
+                    <motion.div
+                      key="mode-card"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.2 }}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center"
+                    >
+                      <div className="sm:col-span-7 min-w-0">
+                        <TiltCard>
+                          <LiveCorporateCardPreview
+                            templateId={templateId}
+                            palette={activePalette}
+                            companyName={companyName}
+                            persona={activePersona}
+                            showQr={showQr}
+                            onToggleQr={() => setShowQr((v) => !v)}
+                            onPrimaryAction={isAuthenticated ? onDashboard : onRegister}
+                            tHero={t.hero}
                           />
-                          <img
-                            src={peer.avatar}
-                            alt={peer.name}
-                            className="w-9 h-9 rounded-full object-cover shrink-0"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs font-extrabold truncate text-[#111633] dark:text-white">
-                              {peer.name}
+                        </TiltCard>
+                      </div>
+
+                      <div className="sm:col-span-5 space-y-2.5 min-w-0">
+                        <div className="px-3 py-2 rounded-2xl bg-[#FAF9FC] dark:bg-[#0B0F23] border border-[#E7E1F2] dark:border-[#22294D] flex items-center justify-between">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#64708C] dark:text-[#94A3B8]">
+                            {t.hero.consoleSyncBadge}
+                          </span>
+                          <RefreshCw className="w-3.5 h-3.5 text-[#10B981]" />
+                        </div>
+
+                        {personas.map((peer, idx) => {
+                          const isCurrent = idx === selectedPersonaIdx;
+                          return (
+                            <button
+                              key={peer.slug}
+                              type="button"
+                              onClick={() => {
+                                setSelectedPersonaIdx(idx);
+                                setShowQr(false);
+                              }}
+                              className={`w-full text-left p-2.5 rounded-2xl border transition-all flex items-center gap-2.5 ${
+                                isCurrent
+                                  ? 'border-[#F43F7A] bg-[#FFF1F6]/60 dark:bg-[#23142E]/70 shadow-sm'
+                                  : 'border-[#E7E1F2] dark:border-[#22294D] bg-white dark:bg-[#0D1126] hover:border-[#F43F7A]/50'
+                              }`}
+                            >
+                              <div
+                                className="w-1.5 self-stretch rounded-full shrink-0"
+                                style={{ background: activePalette.gradient }}
+                              />
+                              <img
+                                src={peer.avatar}
+                                alt={peer.name}
+                                className="w-9 h-9 rounded-full object-cover shrink-0"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-extrabold truncate text-[#111633] dark:text-white">
+                                  {peer.name}
+                                </div>
+                                <div className="text-[10px] font-semibold truncate text-[#64708C] dark:text-[#94A3B8]">
+                                  {companyName} · {peer.dept}
+                                </div>
+                                <div className="text-[10px] font-bold truncate mt-0.5" style={{ color: activePalette.accent }}>
+                                  {peer.highlight}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+
+                        <div className="p-3 rounded-2xl bg-[#111633] text-white text-[11px] leading-snug space-y-1">
+                          <div className="flex items-center gap-1.5 font-bold text-[#FDA4AF]">
+                            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                            <span>{brandLocked ? t.hero.lockActive : t.hero.lockOpen}</span>
+                          </div>
+                          <p className="text-white/75 text-[10px]">{t.hero.syncNotice}</p>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {heroMode === 'zoombg' && (
+                    <motion.div
+                      key="mode-zoombg"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.2 }}
+                      className="space-y-3"
+                    >
+                      <div className="aspect-video w-full rounded-3xl overflow-hidden bg-gradient-to-br from-[#0B1021] via-[#121936] to-[#1E293B] border border-[#242C54] p-4 sm:p-5 flex flex-col justify-between relative text-white shadow-xl">
+                        <div className="absolute top-0 inset-x-0 h-1.5" style={{ background: activePalette.gradient }} />
+                        <div className="flex items-start justify-between gap-3 relative z-10">
+                          <div className="p-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 max-w-[58%]">
+                            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/15 text-[9px] font-extrabold uppercase tracking-wider mb-1.5">
+                              <Building2 className="w-2.5 h-2.5" />
+                              <span className="truncate">{companyName}</span>
                             </div>
-                            <div className="text-[10px] font-semibold truncate text-[#64708C] dark:text-[#94A3B8]">
-                              {companyName} · {peer.dept}
+                            <div className="text-sm sm:text-base font-extrabold truncate">{activePersona.name}</div>
+                            <div className="text-xs font-bold truncate" style={{ color: '#FDA4AF' }}>{activePersona.role}</div>
+                            <div className="text-[10px] text-white/75 truncate mt-0.5">{activePersona.location}</div>
+                          </div>
+
+                          <div className="bg-white text-[#111633] p-2.5 rounded-2xl text-center shadow-lg shrink-0">
+                            <div className="h-1 rounded-full mb-1.5" style={{ backgroundColor: activePalette.accent }} />
+                            <QrCode className="w-16 h-16 sm:w-20 sm:h-20 mx-auto" />
+                            <div className="text-[9px] font-extrabold mt-1">{t.hero.zoomScanLabel || 'Kartvizitimi Tara'}</div>
+                            <div className="text-[8px] font-mono text-slate-500">kardly.site/{activePersona.slug}</div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-center relative z-10 pb-1">
+                          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-white/85 backdrop-blur-md">
+                            <Monitor className="w-3.5 h-3.5 text-[#34D399]" />
+                            <span>{t.hero.zoomCallNote || 'Kamera Alanı (Zoom / Meet / Teams)'}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] sm:text-[11px] text-[#64708C] dark:text-[#94A3B8] px-1">
+                        <span>1920×1080 PNG · Koyu / Açık / Marka Gradyanı</span>
+                        <span className="font-bold text-[#F43F7A]">İş &amp; İmza → Toplantı Arka Planı</span>
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {heroMode === 'signature' && (
+                    <motion.div
+                      key="mode-signature"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.2 }}
+                      className="rounded-3xl bg-[#FAF9FC] dark:bg-[#0B0F23] border border-[#E7E1F2] dark:border-[#242C54] overflow-hidden shadow-inner"
+                    >
+                      <div className="px-3.5 sm:px-4 py-2.5 bg-white dark:bg-[#141A36] border-b border-[#E7E1F2] dark:border-[#242C54] flex items-center justify-between gap-2 text-[11px] text-[#64708C] dark:text-[#94A3B8]">
+                        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+                          <span className="w-2.5 h-2.5 rounded-full bg-rose-400 shrink-0" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0" />
+                          <span className="font-semibold ml-1 truncate min-w-0">Gmail / Outlook — Kurumsal İmza Önizleme</span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 font-bold text-[10px] shrink-0">HTML Ready</span>
+                      </div>
+                      <div className="p-4 sm:p-6 space-y-4">
+                        <div className="text-xs text-[#64708C] dark:text-[#94A3B8] space-y-1">
+                          <div>Merhaba, toplantımız için teklif dosyamız ektedir.</div>
+                          <div>İyi çalışmalar dilerim,</div>
+                        </div>
+
+                        <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-[#111633] overflow-hidden">
+                          <div className="pb-3 sm:pb-0 sm:pr-4 border-b-[2px] sm:border-b-0 sm:border-r-[3px] min-w-0 flex-1 space-y-1" style={{ borderColor: activePalette.accent }}>
+                            <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#64708C] min-w-0">
+                              <Building2 className="w-3 h-3 shrink-0" style={{ color: activePalette.accent }} />
+                              <span className="truncate">{companyName}</span>
                             </div>
-                            <div className="text-[10px] font-bold truncate mt-0.5" style={{ color: activePalette.accent }}>
-                              {peer.highlight}
+                            <div className="text-base font-extrabold truncate">{activePersona.name}</div>
+                            <div className="text-xs font-bold truncate" style={{ color: activePalette.accent }}>{activePersona.role}</div>
+                            <div className="text-[11px] text-slate-600 truncate">+90 532 000 00 00 · {activePersona.slug}@firma.com</div>
+                            <div className="pt-1.5">
+                              <span
+                                className="inline-block px-3 py-1 rounded-full text-white text-[10px] font-bold"
+                                style={{ backgroundColor: activePalette.accent }}
+                              >
+                                Dijital Kartvizitim (Kardly.site)
+                              </span>
                             </div>
                           </div>
-                        </button>
-                      );
-                    })}
-
-                    <div className="p-3 rounded-2xl bg-[#111633] text-white text-[11px] leading-snug space-y-1">
-                      <div className="flex items-center gap-1.5 font-bold text-[#FDA4AF]">
-                        <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                        <span>{brandLocked ? t.hero.lockActive : t.hero.lockOpen}</span>
+                          <div className="flex sm:block items-center justify-between gap-3 sm:text-center shrink-0">
+                            <div className="p-1.5 rounded-xl border border-slate-200 bg-white inline-block">
+                              <QrCode className="w-12 h-12 sm:w-14 sm:h-14 text-[#111633]" />
+                            </div>
+                            <div className="text-[10px] sm:text-[9px] font-bold text-slate-500 sm:mt-1 truncate">kardly.site/{activePersona.slug}</div>
+                          </div>
+                        </div>
                       </div>
-                      <p className="text-white/75 text-[10px]">{t.hero.syncNotice}</p>
-                    </div>
-                  </div>
-                </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </motion.div>
             </div>
           </div>
+        </section>
+
+        {/* ECOSYSTEM & INTEGRATION TRUST STRIP */}
+        <section className="relative z-10 border-y border-[#ECE7F4] dark:border-[#1B2242] bg-white/80 dark:bg-[#0D1124]/80 backdrop-blur">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col lg:flex-row items-center justify-between gap-4">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#64708C] dark:text-[#94A3B8] text-center lg:text-left shrink-0">
+              {t.trustStrip?.label}
+            </span>
+            <div className="flex flex-wrap items-center justify-center lg:justify-end gap-2">
+              {(t.trustStrip?.items || []).map((item) => (
+                <span
+                  key={item}
+                  className="px-3 py-1.5 rounded-full bg-[#FAF9FC] dark:bg-[#141A36] border border-[#E7E1F2] dark:border-[#242C54] text-xs font-bold text-[#3B4263] dark:text-[#CBD5E1]"
+                >
+                  {item}
+                </span>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* INTERACTIVE 5-PILLAR PLATFORM SUITE SHOWCASE */}
+        <section id="suite" className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24">
+          <Reveal className="text-center max-w-3xl mx-auto mb-10 space-y-3">
+            <div className="text-[11px] font-extrabold tracking-[0.16em] uppercase text-[#F43F7A]">
+              {t.suite?.eyebrow}
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#111633] dark:text-white">
+              {t.suite?.title}
+            </h2>
+            <p className="text-sm sm:text-base text-[#475070] dark:text-[#94A3B8]">
+              {t.suite?.subtitle}
+            </p>
+          </Reveal>
+
+          {(() => {
+            const tabs = t.suite?.tabs || [];
+            const currentTab = tabs.find((x) => x.id === activeSuiteTab) || tabs[0];
+            if (!currentTab) return null;
+            const tabIcons = {
+              fleet: Layers,
+              zoombg: Monitor,
+              signature: Mail,
+              ocr: Camera,
+              analytics: BarChart3,
+            };
+            return (
+              <div className="space-y-6">
+                {/* Pillar Selector Tabs */}
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {tabs.map((tab) => {
+                    const TabIcon = tabIcons[tab.id] || Layers;
+                    const active = currentTab.id === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setActiveSuiteTab(tab.id)}
+                        className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold border transition-all ${
+                          active
+                            ? 'bg-[#111633] dark:bg-[#F43F7A] text-white border-[#111633] dark:border-[#F43F7A] shadow-md'
+                            : 'bg-white dark:bg-[#11152B] text-[#475070] dark:text-[#CBD5E1] border-[#E7E1F2] dark:border-[#242C54] hover:border-[#F43F7A]'
+                        }`}
+                      >
+                        <TabIcon className="w-4 h-4" />
+                        <span>{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Active Pillar Detail Card */}
+                <div className="rounded-[32px] p-6 sm:p-10 bg-white dark:bg-[#11152B] border border-[#E7E1F2] dark:border-[#22294D] shadow-[0_24px_70px_rgba(17,22,51,0.06)] grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                  <div className="lg:col-span-5 space-y-5 min-w-0">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF1F6] dark:bg-[#271530] text-[#F43F7A] text-[11px] font-extrabold uppercase tracking-wider">
+                      <Zap className="w-3.5 h-3.5" />
+                      <span>{currentTab.badge}</span>
+                    </span>
+                    <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#111633] dark:text-white leading-snug">
+                      {currentTab.headline}
+                    </h3>
+                    <p className="text-sm text-[#475070] dark:text-[#94A3B8] leading-relaxed">
+                      {currentTab.desc}
+                    </p>
+                    <ul className="space-y-2.5">
+                      {(currentTab.bullets || []).map((b) => (
+                        <li key={b} className="flex items-start gap-2.5 text-xs sm:text-sm font-semibold text-[#111633] dark:text-[#E2E8F0]">
+                          <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" />
+                          <span>{b}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        onClick={isAuthenticated ? onDashboard : onRegister}
+                        className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#F43F7A] hover:bg-[#E11D62] text-white text-xs sm:text-sm font-bold shadow-lg shadow-[#F43F7A]/20 transition-colors"
+                      >
+                        <span>{isAuthenticated ? t.nav.dashboard : currentTab.cta}</span>
+                        <ArrowUpRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Interactive Visual Panel for Active Pillar */}
+                  <div className="lg:col-span-7 min-w-0">
+                    <AnimatePresence mode="wait">
+                      <motion.div
+                        key={currentTab.id}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -10 }}
+                        transition={{ duration: 0.22 }}
+                        className="rounded-3xl p-5 sm:p-6 bg-[#FAF9FC] dark:bg-[#0B0F23] border border-[#E7E1F2] dark:border-[#242C54]"
+                      >
+                        {currentTab.id === 'fleet' && (
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between text-xs font-bold">
+                              <span className="text-[#111633] dark:text-white">{companyName} · Kurumsal Ekip</span>
+                              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 text-[10px] font-extrabold">Şube &amp; Rol Aktif</span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              {[
+                                { branch: 'İstanbul Merkez Şube', member: 'Mert Kaya', role: 'Yönetici', status: 'Aktif · /mert-kaya' },
+                                { branch: 'Ankara Bölge Şubesi', member: 'Selin Arslan', role: 'Üye · Davetli', status: 'Aktif · /selin-arslan' },
+                              ].map((card) => (
+                                <div key={card.member} className="p-4 rounded-2xl bg-white dark:bg-[#11152B] border border-[#E7E1F2] dark:border-[#242C54] space-y-2">
+                                  <div className="flex items-center justify-between text-[10px] font-bold">
+                                    <span className="px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">{card.branch}</span>
+                                    <span className="text-[#64708C]">{card.role}</span>
+                                  </div>
+                                  <div className="text-sm font-extrabold text-[#111633] dark:text-white">{card.member}</div>
+                                  <div className="text-[11px] font-mono text-emerald-600">{card.status}</div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {currentTab.id === 'zoombg' && (
+                          <div className="aspect-video rounded-2xl bg-gradient-to-br from-[#0B1021] to-[#192244] p-4 sm:p-5 flex flex-col justify-between text-white relative overflow-hidden">
+                            <div className="absolute top-0 inset-x-0 h-1.5" style={{ background: activePalette.gradient }} />
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="p-3 rounded-xl bg-white/10 border border-white/15">
+                                <div className="text-xs font-extrabold">{activePersona.name}</div>
+                                <div className="text-[11px] font-bold text-[#FDA4AF]">{activePersona.role}</div>
+                                <div className="text-[10px] text-white/75">{companyName}</div>
+                              </div>
+                              <div className="bg-white text-[#111633] p-2 rounded-xl text-center">
+                                <QrCode className="w-12 h-12" />
+                                <div className="text-[8px] font-extrabold mt-0.5">1920×1080</div>
+                              </div>
+                            </div>
+                            <div className="text-center text-[11px] text-white/75 font-semibold">Zoom · Google Meet · Microsoft Teams</div>
+                          </div>
+                        )}
+
+                        {currentTab.id === 'signature' && (
+                          <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-[#111633] overflow-hidden">
+                            <div className="pb-3 sm:pb-0 sm:pr-4 border-b-[2px] sm:border-b-0 sm:border-r-[3px] min-w-0 flex-1 space-y-1" style={{ borderColor: activePalette.accent }}>
+                              <div className="text-[10px] font-extrabold uppercase text-slate-500 truncate">{companyName}</div>
+                              <div className="text-base font-extrabold truncate">{activePersona.name}</div>
+                              <div className="text-xs font-bold truncate" style={{ color: activePalette.accent }}>{activePersona.role}</div>
+                              <div className="text-[11px] text-slate-600 truncate">Tel: +90 532 000 00 00 · Web: kardly.site</div>
+                              <span className="inline-block mt-1 px-3 py-1 rounded-full text-white text-[10px] font-bold" style={{ backgroundColor: activePalette.accent }}>
+                                Dijital Kartvizitim
+                              </span>
+                            </div>
+                            <div className="flex sm:block items-center justify-between gap-3 sm:text-center shrink-0">
+                              <QrCode className="w-12 h-12 sm:w-14 sm:h-14 text-[#111633] sm:mx-auto" />
+                              <div className="text-[10px] sm:text-[9px] font-bold text-slate-500 sm:mt-1">Gmail / Outlook</div>
+                            </div>
+                          </div>
+                        )}
+
+                        {currentTab.id === 'ocr' && (
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-stretch">
+                            <div className="p-4 rounded-2xl bg-white dark:bg-[#11152B] border border-[#E7E1F2] dark:border-[#242C54] space-y-2">
+                              <Camera className="w-5 h-5 text-[#F43F7A]" />
+                              <div className="text-xs font-extrabold">1. Kağıt Kart Fotoğrafı</div>
+                              <div className="text-[11px] text-[#64708C]">“Mehmet Kaya · ABC A.Ş. · +90 532...”</div>
+                            </div>
+                            <div className="p-4 rounded-2xl bg-white dark:bg-[#11152B] border border-[#E7E1F2] dark:border-[#242C54] space-y-2">
+                              <ShieldCheck className="w-5 h-5 text-emerald-500" />
+                              <div className="text-xs font-extrabold">2. KVKK Lead Havuzu</div>
+                              <div className="text-[11px] text-[#64708C]">Zaman damgası + IP onayı &amp; durum takibi</div>
+                            </div>
+                            <div className="p-4 rounded-2xl bg-white dark:bg-[#11152B] border border-[#E7E1F2] dark:border-[#242C54] space-y-2">
+                              <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
+                              <div className="text-xs font-extrabold">3. Google Sheets (2 sn)</div>
+                              <div className="text-[11px] text-[#64708C]">Apps Script / Webhook ile anlık satır</div>
+                            </div>
+                          </div>
+                        )}
+
+                        {currentTab.id === 'analytics' && (
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between text-xs font-extrabold text-[#111633] dark:text-white">
+                              <span className="flex items-center gap-1.5"><Award className="w-4 h-4 text-amber-500" /> Ekip &amp; Şube Sıralaması</span>
+                              <span className="text-[10px] text-[#64708C]">Canlı Performans</span>
+                            </div>
+                            {[
+                              { rank: 1, name: 'Mert Kaya', branch: 'İstanbul Merkez', views: 342, vcf: 89, leads: 28 },
+                              { rank: 2, name: 'Selin Arslan', branch: 'Ankara Şube', views: 289, vcf: 74, leads: 21 },
+                              { rank: 3, name: 'Lara Yıldız', branch: 'İzmir Ege', views: 215, vcf: 51, leads: 16 },
+                            ].map((row) => (
+                              <div key={row.name} className="p-3 rounded-2xl bg-white dark:bg-[#11152B] border border-[#E7E1F2] dark:border-[#242C54] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-xs">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className="w-6 h-6 rounded-lg bg-[#F43F7A]/10 text-[#F43F7A] font-extrabold flex items-center justify-center shrink-0">
+                                    {row.rank}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <div className="font-bold truncate text-[#111633] dark:text-white">{row.name}</div>
+                                    <div className="text-[10px] text-[#64708C] truncate">{row.branch}</div>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-3 font-bold text-[11px] shrink-0">
+                                  <span>{row.views} gör.</span>
+                                  <span className="text-emerald-600">{row.vcf} .vcf</span>
+                                  <span className="text-[#F43F7A]">{row.leads} lead</span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </motion.div>
+                    </AnimatePresence>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </section>
 
         {/* B2B SOLUTIONS / WHO IT'S FOR */}
