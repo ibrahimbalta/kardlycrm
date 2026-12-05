@@ -5352,11 +5352,10 @@ function UserManagementView({ apiCall, userRole, onBack, showAlert, showConfirm 
         const data = await res.json();
         setNewInvitation({ email: '', role: 'member' });
 
-        if (data.status === 'pending' && data.invitationUrl) {
-          // No email was sent. Keep the modal open and show the link, because it is the only
-          // chance the admin has to copy it before closing.
+        if (data.status !== 'sent' && data.invitationUrl) {
+          // Email was not sent or failed. Keep modal open with copyable invite URL.
           setCreatedInviteUrl(data.invitationUrl);
-          if (showAlert) showAlert(data.warning || 'Davetiye oluşturuldu ancak e-posta gönderilmedi. Linki kopyalayıp paylaşabilirsiniz.', 'warning');
+          if (showAlert) showAlert(data.warning || 'Davetiye oluşturuldu ancak e-posta gönderilemedi. Linki kopyalayıp paylaşabilirsiniz.', 'warning');
         } else {
           setIsSuccess(true);
           setTimeout(() => setIsSuccess(false), 2000);

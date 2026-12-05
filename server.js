@@ -3963,12 +3963,13 @@ app.post('/api/admin/invitations', requireAuth, requireRole('owner'), apiLimiter
       invitationId,
       expiresAt: expiresAt.toISOString(),
       status: emailStatus,
-      ...(emailStatus === 'pending' && {
-        // Returned so the admin can share the link manually when no email was sent
+      ...(emailStatus !== 'sent' && {
+        // Returned so the admin can share the link manually when email was not delivered
         invitationUrl: `${APP_URL}/invite/${token}`,
-        warning: 'Davetiye oluşturuldu! SMTP e-posta ayarı yapılmadığı için otomatik mail gönderilmedi; alttaki davet linkini kopyalayıp çalışana iletebilirsiniz.'
-      }),
-      ...(emailStatus === 'failed' && { warning: 'Davetiye oluşturuldu ancak e-posta gönderilemedi. Yönetici panelinden tekrar deneyebilir veya davet linkini paylaşabilirsiniz.' })
+        warning: emailStatus === 'pending'
+          ? 'Davetiye oluşturuldu! SMTP e-posta ayarı yapılmadığı için otomatik mail gönderilmedi; alttaki davet linkini kopyalayıp çalışana iletebilirsiniz.'
+          : `Davetiye oluşturuldu ancak e-posta gönderilemedi (${emailError || 'SMTP bağlantısı zaman aşımı'}). Alttaki davet linkini kopyalayıp doğrudan paylaşabilirsiniz.`
+      })
     });
 
   } catch (err) {
@@ -6204,14 +6205,22 @@ async function getSmtpConfig() {
 async function getActiveMailTransport() {
   const cfg = await getSmtpConfig();
   if (cfg.configured) {
+    const resolvedSecure = cfg.port === 465 ? true : (cfg.port === 587 ? false : cfg.secure);
+    const cleanedPass = cfg.host.toLowerCase().includes('gmail')
+      ? cfg.pass.replace(/\s+/g, '')
+      : cfg.pass;
     return {
       configured: true,
       from: cfg.from,
       transporter: nodemailer.createTransport({
         host: cfg.host,
         port: cfg.port,
-        secure: cfg.secure,
-        auth: { user: cfg.user, pass: cfg.pass },
+        secure: resolvedSecure,
+        auth: { user: cfg.user, pass: cleanedPass },
+        family: 4, // Force IPv4 so Docker containers without IPv6 routing never hang on connect
+        connectionTimeout: 7000,
+        greetingTimeout: 7000,
+        socketTimeout: 10000,
       }),
     };
   }
