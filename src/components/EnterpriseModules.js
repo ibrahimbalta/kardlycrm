@@ -5,7 +5,7 @@ import {
   Check, X, Trash2, Printer, Phone, Mail, Building2, ArrowRight,
   ShieldAlert, RefreshCw, Plus, Edit3, FileSpreadsheet, ExternalLink,
   CheckCircle2, Sparkles, MessageCircle, Eye, EyeOff, UserCheck, Camera, User, ShieldCheck, Calendar, Save,
-  Globe, Share2, FileText, ChevronDown, ChevronUp, Zap, Briefcase, Image as ImageIcon, Lock, Key
+  Globe, Share2, FileText, ChevronDown, ChevronUp, Zap, Briefcase, Image as ImageIcon, Lock, Key, Copy
 } from 'lucide-react';
 import { LOCAL_PLATFORMS } from './TurkeyBusinessModules';
 
@@ -2825,13 +2825,13 @@ export function CreateCardWizardModal({
       setEmpEmail('');
       setEmpPassword('');
       setShowPass(false);
-      setSelectedUserId(currentUserId || orgUsers[0]?.userId || '');
+      setSelectedUserId(currentUserId || '');
       setSubmitting(false);
       setErrMsg('');
       setResultState(null);
       setCopiedKey('');
     }
-  }, [isOpen, defaultBranchId, currentUserId, orgUsers]);
+  }, [isOpen, defaultBranchId, currentUserId]);
 
   if (!isOpen) return null;
 
@@ -3091,6 +3091,10 @@ export function CreateCardWizardModal({
               )}
             </div>
 
+            <div className="p-3 rounded-2xl bg-action/5 border border-action/20 text-[11px] text-text-secondary dark:text-text-secondary-dark leading-relaxed">
+              İsterseniz <b>Kartı Düzenlemeye Geç</b> ile telefon, fotoğraf, link ve tasarımı hemen siz doldurabilir; isterseniz çalışanınızın kendi giriş yapıp bilgilerini tamamlaması için davet/giriş bilgilerini paylaşabilirsiniz.
+            </div>
+
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -3107,7 +3111,7 @@ export function CreateCardWizardModal({
                   onClose();
                   if (onCreated) onCreated(s, uid, true);
                 }}
-                className="px-5 py-2 rounded-full bg-action text-white text-xs font-bold"
+                className="px-5 py-2 rounded-full bg-action text-white text-xs font-bold shadow-md"
               >
                 Kartı Düzenlemeye Geç
               </button>
