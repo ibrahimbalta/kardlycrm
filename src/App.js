@@ -7082,6 +7082,9 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
   const [previewColorIndex, setPreviewColorIndex] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [showWebhookGuide, setShowWebhookGuide] = useState(false);
+  const [webhookGuideTab, setWebhookGuideTab] = useState('sheets');
+  const [copiedWebhookSnippet, setCopiedWebhookSnippet] = useState(false);
   const [settingsTab, setSettingsTab] = useState(() => {
     const tabParam = qs.get('tab');
     if (['brand', 'permissions', 'integrations', 'billing'].includes(tabParam)) return tabParam;
@@ -8064,6 +8067,132 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                   <p className="text-[11px] text-text-muted dark:text-text-muted-dark">
                     Yeni lead geldiğinde JSON POST yükü gönderilir. Bağlantıyı test ettikten sonra sağ üstteki <strong>Ayarları Kaydet</strong> butonuna basın.
                   </p>
+
+                  {/* 3 Dakikada Google Sheets / CRM Rehberi */}
+                  <div className="mt-3 rounded-2xl border border-emerald-500/25 bg-emerald-50/50 dark:bg-emerald-500/5 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowWebhookGuide((prev) => !prev)}
+                      className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-emerald-500/10 transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold shrink-0">
+                          Ücretsiz Rehber
+                        </span>
+                        <span className="text-xs font-extrabold text-text-primary dark:text-text-primary-dark truncate">
+                          3 Dakikada Google Sheets veya HubSpot / Make’e Bağla
+                        </span>
+                      </div>
+                      {showWebhookGuide ? (
+                        <ChevronUp className="w-4 h-4 text-text-muted shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-text-muted shrink-0" />
+                      )}
+                    </button>
+
+                    {showWebhookGuide && (
+                      <div className="px-4 pb-4 pt-2 border-t border-emerald-500/20 space-y-3.5 text-xs">
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setWebhookGuideTab('sheets')}
+                            className={`px-3 py-1.5 rounded-xl font-bold transition-colors ${
+                              webhookGuideTab === 'sheets'
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-white dark:bg-card-dark border border-border dark:border-border-dark text-text-secondary dark:text-text-secondary-dark'
+                            }`}
+                          >
+                            Google Sheets (Apps Script — Ücretsiz)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setWebhookGuideTab('crm')}
+                            className={`px-3 py-1.5 rounded-xl font-bold transition-colors ${
+                              webhookGuideTab === 'crm'
+                                ? 'bg-action text-white'
+                                : 'bg-white dark:bg-card-dark border border-border dark:border-border-dark text-text-secondary dark:text-text-secondary-dark'
+                            }`}
+                          >
+                            Make / Zapier / HubSpot JSON Örneği
+                          </button>
+                        </div>
+
+                        {webhookGuideTab === 'sheets' ? (
+                          <div className="space-y-3">
+                            <p className="text-[11px] text-text-secondary dark:text-text-secondary-dark leading-relaxed">
+                              Çalışanınız fuarda kağıt kartı okuttuğu veya müşteri form doldurduğu anda veriler <strong>2 saniyede şirketinizin ortak Google Tablosuna</strong> otomatik satır olarak düşer:
+                            </p>
+                            <ol className="list-decimal list-inside space-y-1 text-[11px] text-text-primary dark:text-text-primary-dark">
+                              <li>Google Drive’da yeni bir <strong>Google E-Tablo</strong> açın ve üst menüden <strong>Uzantılar &rarr; Apps Script</strong>’e tıklayın.</li>
+                              <li>Açılan editördeki her şeyi silip aşağıdaki hazır kodu yapıştırın ve kaydedin.</li>
+                              <li>Sağ üstten <strong>Dağıt &rarr; Yeni Dağıtım &rarr; Tür: Web Uygulaması &rarr; Erişimi olan: Herkes</strong> seçip çıkan URL’yi yukarıdaki Webhook kutusuna yapıştırın.</li>
+                            </ol>
+
+                            {(() => {
+                              const appsScriptCode = `function doPost(e) {\n  var ss = SpreadsheetApp.getActiveSpreadsheet();\n  var sheet = ss.getSheets()[0];\n  if (sheet.getLastRow() === 0) {\n    sheet.appendRow([\n      'Tarih', 'Olay', 'Kurum', 'Temsilci', 'Kartvizit',\n      'Ziyaretci Adi', 'Firma', 'Unvan', 'Telefon', 'E-Posta', 'Not'\n    ]);\n  }\n  var payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');\n  if (payload.event === 'webhook.test') {\n    return ContentService\n      .createTextOutput(JSON.stringify({ ok: true, message: 'Test basarili' }))\n      .setMimeType(ContentService.MimeType.JSON);\n  }\n  var lead = payload.lead || {};\n  sheet.appendRow([\n    payload.timestamp || new Date().toISOString(),\n    payload.event || 'lead.created',\n    payload.organisation || '',\n    payload.cardOwnerName || '',\n    payload.cardSlug ? ('https://kardly.site/' + payload.cardSlug) : '',\n    lead.visitorName || '',\n    lead.visitorCompany || '',\n    lead.visitorTitle || '',\n    lead.visitorPhone || '',\n    lead.visitorEmail || '',\n    lead.notes || ''\n  ]);\n  return ContentService\n    .createTextOutput(JSON.stringify({ ok: true }))\n    .setMimeType(ContentService.MimeType.JSON);\n}`;
+                              return (
+                                <div className="relative">
+                                  <div className="flex items-center justify-between px-3 py-2 rounded-t-xl bg-slate-900 text-slate-200 text-[11px] font-bold">
+                                    <span>Code.gs — Google Apps Script</span>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        try {
+                                          await navigator.clipboard.writeText(appsScriptCode);
+                                          setCopiedWebhookSnippet(true);
+                                          setTimeout(() => setCopiedWebhookSnippet(false), 2000);
+                                          if (showAlert) showAlert('Apps Script kodu kopyalandı!', 'success');
+                                        } catch {
+                                          if (showAlert) showAlert('Kopyalanamadı, lütfen manuel seçin.', 'error');
+                                        }
+                                      }}
+                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold transition-colors"
+                                    >
+                                      {copiedWebhookSnippet ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                                      {copiedWebhookSnippet ? 'Kopyalandı!' : 'Kodu Kopyala'}
+                                    </button>
+                                  </div>
+                                  <pre className="p-3 rounded-b-xl bg-slate-950 text-emerald-300 text-[11px] font-mono overflow-x-auto max-h-56 leading-relaxed">
+                                    {appsScriptCode}
+                                  </pre>
+                                </div>
+                              );
+                            })()}
+                          </div>
+                        ) : (
+                          <div className="space-y-2.5">
+                            <p className="text-[11px] text-text-secondary dark:text-text-secondary-dark leading-relaxed">
+                              Make.com, Zapier, n8n veya kendi CRM’inizde <strong>Custom Webhook (POST)</strong> oluşturup aldığınız URL’yi yukarıdaki alana yapıştırın. Kardly aşağıdaki JSON gövdesini gönderir:
+                            </p>
+                            {(() => {
+                              const samplePayload = JSON.stringify({
+                                event: 'lead.created',
+                                timestamp: '2026-12-06T09:30:00.000Z',
+                                organisation: localSettings.default_organisation || 'Şirket Adı',
+                                cardSlug: 'satis-temsilcisi',
+                                cardOwnerName: 'Adem Bal',
+                                lead: {
+                                  id: 42,
+                                  visitorName: 'Mehmet Kaya',
+                                  visitorCompany: 'ABC Teknoloji A.Ş.',
+                                  visitorTitle: 'Satın Alma Müdürü',
+                                  visitorPhone: '+905321112233',
+                                  visitorEmail: 'mehmet@abc.com.tr',
+                                  notes: 'Kurumsal teklif bekliyor',
+                                  kvkkAccepted: true,
+                                },
+                              }, null, 2);
+                              return (
+                                <pre className="p-3 rounded-xl bg-slate-950 text-sky-300 text-[11px] font-mono overflow-x-auto max-h-56 leading-relaxed">
+                                  {samplePayload}
+                                </pre>
+                              );
+                            })()}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </section>
 

@@ -1861,27 +1861,113 @@ export function AdminEnterpriseHub({
             )}
           </div>
 
-          {/* Top cards table */}
+          {/* Top cards / sales rep leaderboard */}
           <div className="lg:col-span-5 rounded-3xl p-6 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08]">
-            <h3 className="font-extrabold text-sm text-text-primary dark:text-text-primary-dark mb-4">
-              En Aktif Kartvizitler
-            </h3>
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <h3 className="font-extrabold text-sm text-text-primary dark:text-text-primary-dark">
+                Ekip &amp; Satışçı Performans Sıralaması
+              </h3>
+              <span className="text-[11px] font-semibold text-text-muted">En aktif kartlar</span>
+            </div>
             {(!analytics?.topCards || analytics.topCards.length === 0) ? (
               <div className="text-xs text-text-muted py-8 text-center">Kayıtlı kart etkileşimi henüz yok.</div>
             ) : (
-              <div className="space-y-2.5">
-                {analytics.topCards.slice(0, 6).map((c) => (
-                  <div key={c.card_slug} className="flex items-center justify-between p-3 rounded-2xl bg-surface/70 dark:bg-surface-dark/50 text-xs">
-                    <span className="font-bold text-text-primary dark:text-text-primary-dark truncate">/{c.card_slug}</span>
-                    <div className="flex items-center gap-3 font-semibold text-text-muted shrink-0">
-                      <span>{c.views} görüntülenme</span>
-                      <span className="text-emerald-600">{c.vcards} .vcf</span>
+              <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
+                {analytics.topCards.slice(0, 10).map((c, idx) => {
+                  const rankColors = idx === 0
+                    ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                    : idx === 1
+                    ? 'bg-slate-400/15 text-slate-600 dark:text-slate-300 border-slate-400/30'
+                    : idx === 2
+                    ? 'bg-orange-500/15 text-orange-600 dark:text-orange-400 border-orange-500/30'
+                    : 'bg-surface dark:bg-surface-dark text-text-muted border-border dark:border-border-dark';
+                  return (
+                    <div key={c.card_slug} className="p-3 rounded-2xl bg-surface/70 dark:bg-surface-dark/50 ring-1 ring-black/[0.04] dark:ring-white/[0.06] text-xs space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className={`w-6 h-6 rounded-lg border text-[11px] font-extrabold flex items-center justify-center shrink-0 ${rankColors}`}>
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="font-bold text-text-primary dark:text-text-primary-dark truncate">
+                              {c.name || `/${c.card_slug}`}
+                            </div>
+                            <div className="text-[11px] text-text-muted truncate flex items-center gap-1.5">
+                              <span>/{c.card_slug}</span>
+                              {c.title && <span>· {c.title}</span>}
+                            </div>
+                          </div>
+                        </div>
+                        {c.branchName && (
+                          <span className="px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 text-[10px] font-bold shrink-0">
+                            {c.branchName}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5 pt-1 border-t border-black/[0.05] dark:border-white/[0.06] text-[11px] font-semibold">
+                        <div className="text-text-muted"><span className="font-extrabold text-text-primary dark:text-text-primary-dark">{c.views || 0}</span> gör.</div>
+                        <div className="text-emerald-600 dark:text-emerald-400"><span className="font-extrabold">{c.vcards || 0}</span> .vcf</div>
+                        <div className="text-sky-600 dark:text-sky-400"><span className="font-extrabold">{c.clicks || 0}</span> tık</div>
+                        <div className="text-action text-right"><span className="font-extrabold">{c.leads || 0}</span> lead</div>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
+
+          {/* Branch Performance Comparison (Owners) */}
+          {Array.isArray(analytics?.branchLeaderboard) && analytics.branchLeaderboard.length > 0 && (
+            <div className="lg:col-span-12 rounded-3xl p-6 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08]">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <h3 className="font-extrabold text-sm text-text-primary dark:text-text-primary-dark flex items-center gap-2">
+                    <Building2 className="w-4 h-4 text-action" />
+                    <span>Şube Performans Sıralaması</span>
+                  </h3>
+                  <p className="text-[11px] text-text-muted mt-0.5">
+                    Şubelerin toplam kartvizit görüntülenmesi, rehber (.vcf) kaydı ve toplanan lead performansı
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {(() => {
+                  const maxBranchScore = Math.max(1, ...analytics.branchLeaderboard.map((b) => (b.views || 0) + (b.leads || 0) * 5));
+                  return analytics.branchLeaderboard.map((b, idx) => {
+                    const score = (b.views || 0) + (b.leads || 0) * 5;
+                    const barPct = Math.max(6, Math.round((score / maxBranchScore) * 100));
+                    return (
+                      <div key={b.branchId || b.branchName} className="p-4 rounded-2xl bg-surface/70 dark:bg-surface-dark/50 ring-1 ring-black/[0.05] dark:ring-white/[0.06] space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-6 h-6 rounded-lg bg-action/10 text-action text-xs font-extrabold flex items-center justify-center shrink-0">
+                              #{idx + 1}
+                            </span>
+                            <span className="font-extrabold text-sm text-text-primary dark:text-text-primary-dark truncate">
+                              {b.branchName}
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-bold text-text-muted shrink-0">
+                            {b.cardCount || 0} kart
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-black/[0.06] dark:bg-white/[0.08] overflow-hidden">
+                          <div className="h-full rounded-full bg-action transition-all" style={{ width: `${barPct}%` }} />
+                        </div>
+                        <div className="grid grid-cols-4 gap-1 text-[11px] font-semibold">
+                          <div><span className="font-extrabold text-text-primary dark:text-text-primary-dark">{b.views || 0}</span> gör.</div>
+                          <div className="text-emerald-600 dark:text-emerald-400"><span className="font-extrabold">{b.vcards || 0}</span> .vcf</div>
+                          <div className="text-sky-600 dark:text-sky-400"><span className="font-extrabold">{b.clicks || 0}</span> tık</div>
+                          <div className="text-action text-right"><span className="font-extrabold">{b.leads || 0}</span> lead</div>
+                        </div>
+                      </div>
+                    );
+                  });
+                })()}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );

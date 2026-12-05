@@ -289,8 +289,13 @@ export function TurkeyBusinessEditor({ data, setData, slug, settings }) {
     ? `${window.location.origin}/${data._shortCode || slug || ''}?src=qr`
     : `https://kardly.site/${data._shortCode || slug || ''}?src=qr`;
 
+  const matchedThemeColor =
+    settings?.theme_colors?.find((c) => c.name === data.theme?.color) || settings?.theme_colors?.[0];
   const accentHex =
-    settings?.theme_colors?.find((c) => c.name === data.theme?.color)?.buttonStyle || '#F43F7A';
+    (matchedThemeColor?.buttonStyle?.startsWith('#') ? matchedThemeColor.buttonStyle : null) ||
+    matchedThemeColor?.hexBase ||
+    '#F43F7A';
+  const secondaryHex = matchedThemeColor?.hexSecondary || '#7C3AED';
 
   useEffect(() => {
     if (subSection !== 'signature' && subSection !== 'zoombg') return;
@@ -324,62 +329,147 @@ export function TurkeyBusinessEditor({ data, setData, slug, settings }) {
     }));
   };
 
+  const fullName = `${data.personal?.firstName || ''} ${data.personal?.lastName || ''}`.trim() || 'Ad Soyad';
+  const role = data.personal?.title || 'Unvan';
+  const company = settings?.default_organisation || data.personal?.company || 'Kardly.site';
+  const branchLabel = data._branch?.name || data.personal?.location || '';
+  const phone = data.contact?.phone || '';
+  const email = data.contact?.email || '';
+  const website = data.contact?.website || '';
+  const rawLogo = settings?.company_logo_url || data?._orgBrand?.companyLogoUrl || '';
+  const logoSrc = rawLogo
+    ? (rawLogo.startsWith('http') ? rawLogo : (typeof window !== 'undefined' ? `${window.location.origin}${rawLogo}` : rawLogo))
+    : '';
+  const shortDisplayUrl = `kardly.site/${data._shortCode || slug || ''}`;
+
+  const signatureSocials = (Array.isArray(data.links) ? data.links : [])
+    .filter((l) => l && l.url && ['linkedin', 'instagram', 'x', 'twitter', 'youtube', 'facebook'].includes(String(l.icon || '').toLowerCase()))
+    .slice(0, 4)
+    .map((l) => {
+      const iconKey = String(l.icon || '').toLowerCase();
+      const labelMap = { linkedin: 'LinkedIn', instagram: 'Instagram', x: 'X', twitter: 'X', youtube: 'YouTube', facebook: 'Facebook' };
+      return { label: labelMap[iconKey] || l.title || 'Link', url: l.url };
+    });
+
   const handleDownloadZoomBackground = async () => {
     setGeneratingBg(true);
     try {
       const QRCode = await import('qrcode');
-      const qrDataUrl = await QRCode.toDataURL(cardUrl, { width: 320, margin: 1 });
+      const qrDataUrl = await QRCode.toDataURL(cardUrl, { width: 340, margin: 1 });
       const canvas = document.createElement('canvas');
       canvas.width = 1920;
       canvas.height = 1080;
       const ctx = canvas.getContext('2d');
 
-      const isDark = bgVariant === 'dark';
+      const isLight = bgVariant === 'light';
+      const isBrand = bgVariant === 'brand';
       const grad = ctx.createLinearGradient(0, 0, 1920, 1080);
-      if (isDark) {
-        grad.addColorStop(0, '#0B1021');
-        grad.addColorStop(1, '#192244');
-      } else {
+      if (isBrand) {
+        grad.addColorStop(0, '#0F172A');
+        grad.addColorStop(0.55, accentHex);
+        grad.addColorStop(1, secondaryHex);
+      } else if (isLight) {
         grad.addColorStop(0, '#F8FAFC');
         grad.addColorStop(1, '#EEF2FF');
+      } else {
+        grad.addColorStop(0, '#0B1021');
+        grad.addColorStop(1, '#192244');
       }
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 1920, 1080);
 
+      // Subtle atmospheric radial glows
+      ctx.save();
+      ctx.globalAlpha = isLight ? 0.14 : 0.22;
+      const glow1 = ctx.createRadialGradient(260, 180, 20, 260, 180, 520);
+      glow1.addColorStop(0, accentHex);
+      glow1.addColorStop(1, 'transparent');
+      ctx.fillStyle = glow1;
+      ctx.fillRect(0, 0, 900, 800);
+
+      const glow2 = ctx.createRadialGradient(1700, 220, 20, 1700, 220, 520);
+      glow2.addColorStop(0, secondaryHex);
+      glow2.addColorStop(1, 'transparent');
+      ctx.fillStyle = glow2;
+      ctx.fillRect(1100, 0, 820, 800);
+      ctx.restore();
+
       // Accent top bar
       ctx.fillStyle = accentHex;
-      ctx.fillRect(0, 0, 1920, 16);
+      ctx.fillRect(0, 0, 1920, 14);
 
-      // Left-top corporate badge (avoids center webcam silhouette)
-      ctx.fillStyle = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(17,22,51,0.06)';
+      // Left-top corporate identity card (keeps middle 40%-70% clear for speaker)
+      const cardH = logoSrc ? 310 : 250;
+      ctx.fillStyle = isLight ? 'rgba(255,255,255,0.88)' : 'rgba(11,16,33,0.62)';
       ctx.beginPath();
-      ctx.roundRect(72, 72, 620, 210, 28);
+      ctx.roundRect(72, 68, 660, cardH, 30);
       ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = isLight ? 'rgba(17,22,51,0.08)' : 'rgba(255,255,255,0.14)';
+      ctx.stroke();
 
-      ctx.fillStyle = isDark ? '#FFFFFF' : '#111633';
+      let textStartY = 136;
+      if (logoSrc) {
+        await new Promise((resolve) => {
+          const logoImg = new Image();
+          logoImg.crossOrigin = 'anonymous';
+          logoImg.onload = () => {
+            const maxH = 54;
+            const maxW = 220;
+            const ratio = Math.min(maxW / (logoImg.width || 1), maxH / (logoImg.height || 1));
+            const drawW = Math.max(24, Math.round(logoImg.width * ratio));
+            const drawH = Math.max(24, Math.round(logoImg.height * ratio));
+            ctx.fillStyle = 'rgba(255,255,255,0.95)';
+            ctx.beginPath();
+            ctx.roundRect(104, 96, drawW + 24, drawH + 16, 14);
+            ctx.fill();
+            ctx.drawImage(logoImg, 116, 104, drawW, drawH);
+            textStartY = 208;
+            resolve();
+          };
+          logoImg.onerror = () => resolve();
+          logoImg.src = logoSrc;
+        });
+      }
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = isLight ? '#111633' : '#FFFFFF';
       ctx.font = 'bold 46px Arial, sans-serif';
-      ctx.fillText(fullName, 108, 145);
+      ctx.fillText(fullName.slice(0, 28), 108, textStartY);
 
-      ctx.fillStyle = accentHex;
-      ctx.font = 'bold 30px Arial, sans-serif';
-      ctx.fillText(role, 108, 195);
+      ctx.fillStyle = isBrand ? '#FDE68A' : accentHex;
+      ctx.font = 'bold 29px Arial, sans-serif';
+      ctx.fillText(role.slice(0, 36), 108, textStartY + 46);
 
-      ctx.fillStyle = isDark ? '#CBD5E1' : '#475569';
-      ctx.font = '26px Arial, sans-serif';
-      ctx.fillText(company, 108, 242);
+      ctx.fillStyle = isLight ? '#475569' : '#CBD5E1';
+      ctx.font = '25px Arial, sans-serif';
+      const companyLine = branchLabel ? `${company} · ${branchLabel}` : company;
+      ctx.fillText(companyLine.slice(0, 42), 108, textStartY + 88);
 
-      // Right-top QR card for camera scan during Zoom/Meet calls
-      const qrBoxX = 1520;
-      const qrBoxY = 72;
+      const subContact = [phone, email].filter(Boolean).join('  ·  ');
+      if (subContact) {
+        ctx.fillStyle = isLight ? '#64748B' : '#94A3B8';
+        ctx.font = '20px Arial, sans-serif';
+        ctx.fillText(subContact.slice(0, 52), 108, textStartY + 124);
+      }
+
+      // Right-top QR card for instant camera scan during Zoom / Teams / Meet calls
+      const qrBoxX = 1504;
+      const qrBoxY = 68;
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.roundRect(qrBoxX, qrBoxY, 328, 390, 28);
+      ctx.roundRect(qrBoxX, qrBoxY, 344, 424, 30);
+      ctx.fill();
+
+      ctx.fillStyle = accentHex;
+      ctx.beginPath();
+      ctx.roundRect(qrBoxX + 24, qrBoxY + 24, 296, 8, 4);
       ctx.fill();
 
       await new Promise((resolve) => {
         const img = new Image();
         img.onload = () => {
-          ctx.drawImage(img, qrBoxX + 24, qrBoxY + 24, 280, 280);
+          ctx.drawImage(img, qrBoxX + 32, qrBoxY + 46, 280, 280);
           resolve();
         };
         img.onerror = resolve;
@@ -389,10 +479,10 @@ export function TurkeyBusinessEditor({ data, setData, slug, settings }) {
       ctx.fillStyle = '#111633';
       ctx.font = 'bold 24px Arial, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('Kartviziti Tara', qrBoxX + 164, qrBoxY + 340);
+      ctx.fillText('Kartvizitimi Tara', qrBoxX + 172, qrBoxY + 358);
       ctx.fillStyle = '#64748B';
-      ctx.font = '18px Arial, sans-serif';
-      ctx.fillText('Kardly.site', qrBoxX + 164, qrBoxY + 368);
+      ctx.font = 'bold 17px Arial, sans-serif';
+      ctx.fillText(shortDisplayUrl.slice(0, 30), qrBoxX + 172, qrBoxY + 392);
 
       const url = canvas.toDataURL('image/png');
       const a = document.createElement('a');
@@ -418,34 +508,40 @@ export function TurkeyBusinessEditor({ data, setData, slug, settings }) {
     }));
   };
 
-  const fullName = `${data.personal?.firstName || ''} ${data.personal?.lastName || ''}`.trim() || 'Ad Soyad';
-  const role = data.personal?.title || 'Unvan';
-  const company = settings?.default_organisation || data.personal?.company || 'Kardly.site';
-  const phone = data.contact?.phone || '';
-  const email = data.contact?.email || '';
-  const website = data.contact?.website || '';
-  const rawLogo = settings?.company_logo_url || data?._orgBrand?.companyLogoUrl || '';
-  const logoSrc = rawLogo
-    ? (rawLogo.startsWith('http') ? rawLogo : (typeof window !== 'undefined' ? `${window.location.origin}${rawLogo}` : rawLogo))
-    : '';
+  const escapeHtml = (val) =>
+    String(val || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const safeFullName = escapeHtml(fullName);
+  const safeRole = escapeHtml(role);
+  const safeCompany = escapeHtml(company);
+  const safeBranch = escapeHtml(branchLabel);
+  const safePhone = escapeHtml(phone);
+  const safeEmail = escapeHtml(email);
+  const safeWebsite = escapeHtml(website);
 
   const signatureHtml = `<table cellpadding="0" cellspacing="0" border="0" style="font-family:Arial,Helvetica,sans-serif;color:#111633;line-height:1.45;border-collapse:collapse;">
   <tr>
-    <td style="padding-right:16px;border-right:3px solid ${accentHex};vertical-align:top;">
-      ${logoSrc ? `<div style="margin-bottom:8px;"><img src="${logoSrc}" alt="${company}" style="height:26px;max-width:140px;object-fit:contain;display:block;" /></div>` : ''}
-      <div style="font-size:16px;font-weight:700;color:#111633;">${fullName}</div>
-      <div style="font-size:13px;font-weight:600;color:${accentHex};margin-top:2px;">${role}</div>
-      <div style="font-size:12px;color:#64708C;margin-bottom:8px;">${company}</div>
-      ${phone ? `<div style="font-size:12px;color:#334155;">Tel: <a href="tel:${phone}" style="color:#111633;text-decoration:none;">${phone}</a></div>` : ''}
-      ${email ? `<div style="font-size:12px;color:#334155;">E-posta: <a href="mailto:${email}" style="color:#111633;text-decoration:none;">${email}</a></div>` : ''}
-      ${website ? `<div style="font-size:12px;color:#334155;">Web: <a href="${website}" style="color:${accentHex};text-decoration:none;">${website}</a></div>` : ''}
-      <div style="margin-top:8px;">
-        <a href="${cardUrl}" style="display:inline-block;padding:5px 12px;background:${accentHex};color:#ffffff;font-size:11px;font-weight:700;border-radius:999px;text-decoration:none;">Dijital Kartvizitim (Kardly.site)</a>
+    <td style="padding-right:18px;border-right:3px solid ${accentHex};vertical-align:top;">
+      ${logoSrc ? `<div style="margin-bottom:8px;"><img src="${escapeHtml(logoSrc)}" alt="${safeCompany}" style="height:28px;max-width:150px;object-fit:contain;display:block;" /></div>` : ''}
+      <div style="font-size:16px;font-weight:700;color:#111633;">${safeFullName}</div>
+      <div style="font-size:13px;font-weight:700;color:${accentHex};margin-top:2px;">${safeRole}</div>
+      <div style="font-size:12px;color:#64708C;margin-bottom:8px;">${safeCompany}${safeBranch ? ` &middot; ${safeBranch}` : ''}</div>
+      ${phone ? `<div style="font-size:12px;color:#334155;">Tel: <a href="tel:${safePhone}" style="color:#111633;text-decoration:none;font-weight:600;">${safePhone}</a></div>` : ''}
+      ${email ? `<div style="font-size:12px;color:#334155;">E-posta: <a href="mailto:${safeEmail}" style="color:#111633;text-decoration:none;font-weight:600;">${safeEmail}</a></div>` : ''}
+      ${website ? `<div style="font-size:12px;color:#334155;">Web: <a href="${safeWebsite}" style="color:${accentHex};text-decoration:none;font-weight:600;">${safeWebsite}</a></div>` : ''}
+      ${signatureSocials.length > 0 ? `<div style="margin-top:6px;font-size:11px;color:#64708C;">${signatureSocials.map((s) => `<a href="${escapeHtml(s.url)}" style="color:#475569;text-decoration:none;font-weight:600;">${escapeHtml(s.label)}</a>`).join(' &nbsp;&middot;&nbsp; ')}</div>` : ''}
+      <div style="margin-top:10px;">
+        <a href="${escapeHtml(cardUrl)}" style="display:inline-block;padding:6px 14px;background:${accentHex};color:#ffffff;font-size:11px;font-weight:700;border-radius:999px;text-decoration:none;">Dijital Kartvizitim (Kardly.site)</a>
       </div>
     </td>
-    ${sigQrUrl ? `<td style="padding-left:14px;vertical-align:middle;text-align:center;">
-      <a href="${cardUrl}"><img src="${sigQrUrl}" width="76" height="76" alt="QR" style="display:block;border-radius:8px;border:1px solid #E2E8F0;" /></a>
-      <div style="font-size:9px;color:#64708C;margin-top:4px;">Kardly.site</div>
+    ${sigQrUrl ? `<td style="padding-left:16px;vertical-align:middle;text-align:center;">
+      <a href="${escapeHtml(cardUrl)}"><img src="${sigQrUrl}" width="82" height="82" alt="QR" style="display:block;border-radius:10px;border:1px solid #E2E8F0;padding:3px;background:#FFFFFF;" /></a>
+      <div style="font-size:9px;font-weight:700;color:#111633;margin-top:4px;">Kartviziti Tara</div>
+      <div style="font-size:9px;color:#64708C;">Kardly.site</div>
     </td>` : ''}
   </tr>
 </table>`;
@@ -688,42 +784,71 @@ export function TurkeyBusinessEditor({ data, setData, slug, settings }) {
       {/* 4. Sanal Toplantı Arka Planı (Zoom / Meet / Teams) */}
       {subSection === 'zoombg' && (
         <div className="space-y-4">
-          <p className="text-xs text-text-muted dark:text-text-muted-dark">
-            Online toplantılarda kamera karşısında adınız, şirketiniz ve telefonla taranabilir QR kodunuzun görünmesi için 1920×1080 sanal arka plan indirin.
-          </p>
+          <div className="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-500/10 border border-indigo-200/60 dark:border-indigo-500/20 text-xs text-text-secondary dark:text-text-secondary-dark leading-relaxed">
+            <strong className="text-text-primary dark:text-text-primary-dark">Zoom, Google Meet &amp; Microsoft Teams:</strong> Kamera ortada siz kalacak şekilde köşelere adınız, şirket logonuz ve telefonla taranabilir QR kodunuz yerleştirilir.
+          </div>
 
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setBgVariant('dark')}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold border-2 ${bgVariant === 'dark' ? 'border-action bg-[#0B1021] text-white' : 'border-border dark:border-border-dark'}`}
-            >
-              Koyu Kurumsal Tema
-            </button>
-            <button
-              type="button"
-              onClick={() => setBgVariant('light')}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold border-2 ${bgVariant === 'light' ? 'border-action bg-slate-100 text-[#111633]' : 'border-border dark:border-border-dark'}`}
-            >
-              Açık Modern Tema
-            </button>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { id: 'dark', label: 'Koyu Kurumsal', cls: 'bg-[#0B1021] text-white' },
+              { id: 'light', label: 'Açık Modern', cls: 'bg-slate-100 text-[#111633]' },
+              { id: 'brand', label: 'Marka Gradyanı', cls: 'text-white', style: { background: `linear-gradient(135deg, #0F172A, ${accentHex}, ${secondaryHex})` } },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setBgVariant(t.id)}
+                style={t.style}
+                className={`py-2.5 px-2 rounded-xl text-xs font-bold border-2 transition-all ${
+                  bgVariant === t.id ? `border-action ring-2 ring-action/25 ${t.cls}` : `border-border dark:border-border-dark ${t.id === 'brand' ? 'opacity-80' : ''}`
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
 
           <div
-            className={`aspect-video w-full rounded-2xl overflow-hidden border border-border dark:border-border-dark p-4 flex items-start justify-between relative ${
-              bgVariant === 'dark' ? 'bg-gradient-to-br from-[#0B1021] to-[#192244] text-white' : 'bg-gradient-to-br from-slate-50 to-indigo-50 text-[#111633]'
+            style={
+              bgVariant === 'brand'
+                ? { background: `linear-gradient(135deg, #0F172A 0%, ${accentHex} 60%, ${secondaryHex} 100%)` }
+                : undefined
+            }
+            className={`aspect-video w-full rounded-2xl overflow-hidden border border-border dark:border-border-dark p-3.5 sm:p-4 flex items-start justify-between relative ${
+              bgVariant === 'dark'
+                ? 'bg-gradient-to-br from-[#0B1021] to-[#192244] text-white'
+                : bgVariant === 'light'
+                ? 'bg-gradient-to-br from-slate-50 to-indigo-50 text-[#111633]'
+                : 'text-white'
             }`}
           >
             <div className="absolute top-0 inset-x-0 h-1.5" style={{ backgroundColor: accentHex }} />
-            <div className={`p-3 rounded-xl max-w-[55%] ${bgVariant === 'dark' ? 'bg-white/10' : 'bg-[#111633]/5'}`}>
-              <div className="font-extrabold text-sm truncate">{fullName}</div>
-              <div className="text-xs font-bold truncate" style={{ color: accentHex }}>{role}</div>
-              <div className="text-[11px] opacity-80 truncate">{company}</div>
+            <div className={`p-2.5 sm:p-3 rounded-xl max-w-[56%] backdrop-blur-sm border ${
+              bgVariant === 'light' ? 'bg-white/85 border-black/[0.06]' : 'bg-[#0B1021]/60 border-white/15'
+            }`}>
+              {logoSrc && (
+                <div className="inline-block bg-white/95 px-2 py-1 rounded-lg mb-1.5">
+                  <img src={logoSrc} alt={company} className="h-4 max-w-[90px] object-contain block" />
+                </div>
+              )}
+              <div className="font-extrabold text-xs sm:text-sm truncate">{fullName}</div>
+              <div className="text-[11px] font-bold truncate" style={{ color: bgVariant === 'brand' ? '#FDE68A' : accentHex }}>{role}</div>
+              <div className="text-[10px] opacity-80 truncate">{branchLabel ? `${company} · ${branchLabel}` : company}</div>
             </div>
+
+            {/* Subtle webcam placeholder hint (preview only, not exported in PNG) */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center">
+              <span className="px-2.5 py-0.5 rounded-full text-[9px] font-semibold bg-black/20 text-white/75 backdrop-blur-sm">
+                Kamera Alanı (Siz)
+              </span>
+            </div>
+
             {sigQrUrl && (
-              <div className="bg-white p-2 rounded-xl text-center shadow-md">
-                <img src={sigQrUrl} alt="QR" className="w-16 h-16" />
-                <div className="text-[9px] font-bold text-[#111633] mt-0.5">Kartviziti Tara</div>
+              <div className="bg-white p-2 rounded-xl text-center shadow-md shrink-0">
+                <div className="h-1 rounded-full mb-1.5" style={{ backgroundColor: accentHex }} />
+                <img src={sigQrUrl} alt="QR" className="w-14 h-14 sm:w-16 sm:h-16" />
+                <div className="text-[9px] font-bold text-[#111633] mt-0.5">Kartvizitimi Tara</div>
+                <div className="text-[8px] text-slate-500 truncate max-w-[64px]">{shortDisplayUrl}</div>
               </div>
             )}
           </div>
@@ -735,7 +860,7 @@ export function TurkeyBusinessEditor({ data, setData, slug, settings }) {
             className="w-full py-3 rounded-full bg-action text-white font-bold text-xs flex items-center justify-center gap-2 hover:opacity-90 shadow-md"
           >
             <Download className="w-4 h-4" />
-            <span>{generatingBg ? 'PNG Hazırlanıyor...' : '1920×1080 Toplantı Arka Planı İndir (PNG)'}</span>
+            <span>{generatingBg ? '1920×1080 PNG Hazırlanıyor...' : 'Toplantı Arka Planı İndir (1920×1080 PNG)'}</span>
           </button>
         </div>
       )}
@@ -743,9 +868,9 @@ export function TurkeyBusinessEditor({ data, setData, slug, settings }) {
       {/* 5. E-Posta İmzası Oluşturucu */}
       {subSection === 'signature' && (
         <div className="space-y-4">
-          <p className="text-xs text-text-muted dark:text-text-muted-dark">
-            Kartvizit bilgilerinizden otomatik oluşturulan kurumsal e-posta imzanızı tek tıkla kopyalayıp Gmail, Outlook veya Apple Mail ayarlarınıza yapıştırabilirsiniz.
-          </p>
+          <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/60 dark:border-emerald-500/20 text-xs text-text-secondary dark:text-text-secondary-dark leading-relaxed">
+            <strong className="text-text-primary dark:text-text-primary-dark">Kurumsal E-Posta İmza Merkezi:</strong> Şirket logonuz, kurumsal marka renginiz, iletişim bilgileriniz ve QR kodunuzla tek standart imza. Gmail, Outlook veya Apple Mail’e tek tıkla yapıştırın.
+          </div>
 
           <div className="p-5 rounded-container bg-white border border-border shadow-sm overflow-x-auto">
             <div dangerouslySetInnerHTML={{ __html: signatureHtml }} />

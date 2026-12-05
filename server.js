@@ -5689,24 +5689,147 @@ app.get('/api/admin/analytics', requireAuth, apiLimiter, async (req, res, next) 
       scopeParams
     );
 
-    const topCards = await dbAll(
+    const eventRows = await dbAll(
       `SELECT card_slug,
               SUM(CASE WHEN event_type = 'view' THEN 1 ELSE 0 END) as views,
               SUM(CASE WHEN event_type = 'vcard' THEN 1 ELSE 0 END) as vcards,
-              SUM(CASE WHEN event_type IN ('whatsapp', 'call', 'email', 'link_click') THEN 1 ELSE 0 END) as clicks
+              SUM(CASE WHEN event_type IN ('whatsapp', 'call', 'email', 'link_click', 'booking_click', 'pdf_click', 'video_click', 'review_click') THEN 1 ELSE 0 END) as clicks
        FROM card_events
        WHERE ${scopeSql}
-       GROUP BY card_slug
-       ORDER BY views DESC
-       LIMIT 25`,
+       GROUP BY card_slug`,
       scopeParams
     );
+
+    const leadRows = await dbAll(
+      `SELECT card_slug, COUNT(*) as leads
+       FROM leads
+       WHERE ${scopeSql}
+       GROUP BY card_slug`,
+      scopeParams
+    );
+
+    const cardRows = await dbAll(
+      `SELECT c.slug, c.data
+       FROM cards c JOIN users u ON c.user_id = u.id
+       WHERE ${isOwner ? 'u.organisation_id = ?' : 'u.organisation_id = ? AND c.user_id = ?'}`,
+      scopeParams
+    );
+
+    const branchRows = await dbAll(
+      `SELECT id, name FROM organisation_branches WHERE organisation_id = ? ORDER BY name ASC`,
+      [req.user.organisationId]
+    );
+
+    const branchMap = {};
+    branchRows.forEach((b) => {
+      branchMap[String(b.id)] = b.name;
+    });
+
+    const eventsBySlug = {};
+    eventRows.forEach((r) => {
+      eventsBySlug[r.card_slug] = {
+        views: Number(r.views) || 0,
+        vcards: Number(r.vcards) || 0,
+        clicks: Number(r.clicks) || 0,
+      };
+    });
+
+    const leadsBySlug = {};
+    leadRows.forEach((r) => {
+      leadsBySlug[r.card_slug] = Number(r.leads) || 0;
+    });
+
+    const cardMetaBySlug = {};
+    cardRows.forEach((c) => {
+      let parsed = {};
+      try { parsed = JSON.parse(c.data || '{}'); } catch (e) {}
+      const fullName = `${parsed.personal?.firstName || ''} ${parsed.personal?.lastName || ''}`.trim();
+      const bId = parsed.branchId ? String(parsed.branchId) : '';
+      cardMetaBySlug[c.slug] = {
+        name: fullName || c.slug,
+        title: parsed.personal?.title || '',
+        branchId: bId || null,
+        branchName: bId && branchMap[bId] ? branchMap[bId] : '',
+      };
+    });
+
+    const allSlugs = new Set([
+      ...Object.keys(cardMetaBySlug),
+      ...Object.keys(eventsBySlug),
+      ...Object.keys(leadsBySlug),
+    ]);
+
+    const enrichedCards = [];
+    const branchAgg = {};
+    branchRows.forEach((b) => {
+      branchAgg[String(b.id)] = {
+        branchId: b.id,
+        branchName: b.name,
+        cardCount: 0,
+        views: 0,
+        vcards: 0,
+        clicks: 0,
+        leads: 0,
+      };
+    });
+
+    allSlugs.forEach((slugKey) => {
+      const ev = eventsBySlug[slugKey] || { views: 0, vcards: 0, clicks: 0 };
+      const ld = leadsBySlug[slugKey] || 0;
+      const meta = cardMetaBySlug[slugKey] || {
+        name: slugKey === '__corporate__' ? 'Kurumsal Mini Site' : slugKey,
+        title: slugKey === '__corporate__' ? 'Ortak Şirket Sayfası' : '',
+        branchId: null,
+        branchName: '',
+      };
+      const hasActivity = ev.views > 0 || ev.vcards > 0 || ev.clicks > 0 || ld > 0 || Boolean(cardMetaBySlug[slugKey]);
+      if (!hasActivity) return;
+
+      enrichedCards.push({
+        card_slug: slugKey,
+        name: meta.name,
+        title: meta.title,
+        branchId: meta.branchId,
+        branchName: meta.branchName,
+        views: ev.views,
+        vcards: ev.vcards,
+        clicks: ev.clicks,
+        leads: ld,
+      });
+
+      if (isOwner && slugKey !== '__corporate__') {
+        const bKey = (meta.branchId && branchAgg[meta.branchId]) ? meta.branchId : '_general';
+        if (!branchAgg[bKey]) {
+          branchAgg[bKey] = {
+            branchId: null,
+            branchName: 'Şubesiz / Merkez',
+            cardCount: 0,
+            views: 0,
+            vcards: 0,
+            clicks: 0,
+            leads: 0,
+          };
+        }
+        if (cardMetaBySlug[slugKey]) branchAgg[bKey].cardCount += 1;
+        branchAgg[bKey].views += ev.views;
+        branchAgg[bKey].vcards += ev.vcards;
+        branchAgg[bKey].clicks += ev.clicks;
+        branchAgg[bKey].leads += ld;
+      }
+    });
+
+    enrichedCards.sort((a, b) => (b.views - a.views) || (b.leads - a.leads) || (b.vcards - a.vcards) || (b.clicks - a.clicks));
+    const topCards = enrichedCards.slice(0, 25);
+    const branchLeaderboard = isOwner
+      ? Object.values(branchAgg).sort((a, b) => (b.leads - a.leads) || (b.views - a.views) || (b.vcards - a.vcards))
+      : [];
 
     res.json({
       totals,
       totalLeads: leadCountRow?.total || 0,
       daily: dailyRows,
       topCards,
+      branchLeaderboard,
     });
   } catch (err) {
     next(err);
