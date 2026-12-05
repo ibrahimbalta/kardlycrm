@@ -469,11 +469,11 @@ export default function LandingPage({
         />
 
         {/* FLOATING CAPSULE NAVIGATION */}
-        <header className="sticky top-3 z-50 px-4 sm:px-6 lg:px-8 pt-3">
-          <div className="max-w-7xl mx-auto h-16 px-4 sm:px-5 rounded-full backdrop-blur-xl bg-white/88 dark:bg-[#11152B]/88 border border-[#E7E1F2] dark:border-[#22294D] shadow-[0_8px_30px_rgba(17,22,51,0.06)] flex items-center justify-between gap-3">
-            <a href="#top" className="flex items-center shrink-0">
-              <img src="/graphics/Kardly_Logo.svg" alt="Kardly.site" className="h-9 w-auto dark:hidden" />
-              <img src="/graphics/Kardly_Logo_DarkBg.svg" alt="Kardly.site" className="h-9 w-auto hidden dark:block" />
+        <header className="sticky top-2 sm:top-3 z-50 px-3 sm:px-6 lg:px-8 pt-2.5 sm:pt-3">
+          <div className="max-w-7xl mx-auto h-14 sm:h-16 px-3 sm:px-5 rounded-full backdrop-blur-xl bg-white/90 dark:bg-[#11152B]/90 border border-[#E7E1F2] dark:border-[#22294D] shadow-[0_10px_30px_rgba(17,22,51,0.07)] flex items-center justify-between gap-2 sm:gap-3 overflow-hidden">
+            <a href="#top" className="flex items-center shrink-0 min-w-0">
+              <img src="/graphics/Kardly_Logo.svg" alt="Kardly.site" className="h-7 sm:h-9 w-auto dark:hidden" />
+              <img src="/graphics/Kardly_Logo_DarkBg.svg" alt="Kardly.site" className="h-7 sm:h-9 w-auto hidden dark:block" />
             </a>
 
             <nav className="hidden lg:flex items-center gap-6 text-[13px] font-semibold text-[#475070] dark:text-[#CBD5E1]">
@@ -485,39 +485,40 @@ export default function LandingPage({
               <a href="#faq" className="hover:text-[#111633] dark:hover:text-white transition-colors">{t.nav.faq}</a>
             </nav>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <LanguageSwitcher lang={lang} onChangeLang={onChangeLang} className="hidden sm:inline-flex" />
 
               <button
                 type="button"
                 onClick={toggleDarkMode}
-                className="w-9 h-9 rounded-full bg-[#F4F1FA] dark:bg-[#1C2245] border border-[#E7E1F2] dark:border-[#2A3261] text-[#3B4263] dark:text-[#CBD5E1] flex items-center justify-center hover:border-[#F43F7A] transition-colors"
+                className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-full bg-[#F4F1FA] dark:bg-[#1C2245] border border-[#E7E1F2] dark:border-[#2A3261] text-[#3B4263] dark:text-[#CBD5E1] flex items-center justify-center hover:border-[#F43F7A] active:scale-95 transition-all"
                 aria-label="Toggle color mode"
               >
-                {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                {darkMode ? <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
               </button>
 
               {isAuthenticated ? (
                 <button
                   type="button"
                   onClick={onDashboard}
-                  className="px-4 py-2 rounded-full bg-[#111633] dark:bg-[#F43F7A] text-white text-xs sm:text-sm font-bold hover:opacity-90 transition-opacity"
+                  className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-gradient-to-r from-[#111633] to-[#232954] dark:from-[#F43F7A] dark:to-[#EC4899] text-white text-[11px] sm:text-sm font-bold shadow-md shadow-[#111633]/15 dark:shadow-[#F43F7A]/25 hover:opacity-95 active:scale-95 transition-all"
                 >
-                  {t.nav.dashboard}
+                  <span>{t.nav.dashboard}</span>
+                  <ArrowUpRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-85 shrink-0" />
                 </button>
               ) : (
                 <div className="hidden sm:flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={onLogin}
-                    className="px-4 py-2 rounded-full text-xs sm:text-sm font-semibold text-[#111633] dark:text-white hover:bg-[#F4F1FA] dark:hover:bg-[#1C2245] transition-colors"
+                    className="px-4 py-2 rounded-full text-xs sm:text-sm font-semibold text-[#111633] dark:text-white hover:bg-[#F4F1FA] dark:hover:bg-[#1C2245] transition-colors whitespace-nowrap"
                   >
                     {t.nav.login}
                   </button>
                   <button
                     type="button"
                     onClick={onRegister}
-                    className="px-4 py-2 rounded-full bg-[#111633] dark:bg-[#F43F7A] text-white text-xs sm:text-sm font-bold hover:bg-[#F43F7A] dark:hover:bg-[#E11D62] transition-colors shadow-sm"
+                    className="px-4 py-2 rounded-full bg-[#111633] dark:bg-[#F43F7A] text-white text-xs sm:text-sm font-bold hover:bg-[#F43F7A] dark:hover:bg-[#E11D62] transition-colors shadow-sm whitespace-nowrap"
                   >
                     {t.nav.register}
                   </button>
@@ -527,7 +528,11 @@ export default function LandingPage({
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen((v) => !v)}
-                className="lg:hidden w-9 h-9 rounded-full bg-[#F4F1FA] dark:bg-[#1C2245] flex items-center justify-center text-[#111633] dark:text-white"
+                className={`lg:hidden w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-full border flex items-center justify-center active:scale-95 transition-all ${
+                  mobileMenuOpen
+                    ? 'bg-[#F43F7A] border-[#F43F7A] text-white shadow-md shadow-[#F43F7A]/25'
+                    : 'bg-[#F4F1FA] dark:bg-[#1C2245] border-[#E7E1F2] dark:border-[#2A3261] text-[#111633] dark:text-white hover:border-[#F43F7A]'
+                }`}
                 aria-label="Menu"
               >
                 {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -542,19 +547,29 @@ export default function LandingPage({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.2 }}
-                className="lg:hidden mt-2 max-w-7xl mx-auto p-5 rounded-3xl bg-white dark:bg-[#11152B] border border-[#E7E1F2] dark:border-[#22294D] shadow-2xl space-y-4"
+                className="lg:hidden mt-2 max-w-7xl mx-auto p-4 rounded-3xl bg-white/95 dark:bg-[#11152B]/95 backdrop-blur-xl border border-[#E7E1F2] dark:border-[#22294D] shadow-2xl space-y-3"
               >
-                <div className="flex flex-col gap-3 text-sm font-bold">
-                  <a href="#solutions" onClick={() => setMobileMenuOpen(false)}>{t.nav.solutions}</a>
-                  <a href="#governance" onClick={() => setMobileMenuOpen(false)}>{t.nav.governance}</a>
-                  <a href="#templates" onClick={() => setMobileMenuOpen(false)}>{t.nav.templates}</a>
-                  <a href="#roi" onClick={() => setMobileMenuOpen(false)}>{t.nav.roi}</a>
-                  <a href="#pricing" onClick={() => setMobileMenuOpen(false)}>{t.nav.pricing}</a>
-                  <a href="#faq" onClick={() => setMobileMenuOpen(false)}>{t.nav.faq}</a>
+                <div className="grid grid-cols-2 gap-1.5 text-xs font-bold">
+                  <a href="#solutions" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2.5 rounded-2xl hover:bg-[#F4F1FA] dark:hover:bg-[#1C2245] transition-colors">{t.nav.solutions}</a>
+                  <a href="#governance" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2.5 rounded-2xl hover:bg-[#F4F1FA] dark:hover:bg-[#1C2245] transition-colors">{t.nav.governance}</a>
+                  <a href="#templates" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2.5 rounded-2xl hover:bg-[#F4F1FA] dark:hover:bg-[#1C2245] transition-colors">{t.nav.templates}</a>
+                  <a href="#roi" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2.5 rounded-2xl hover:bg-[#F4F1FA] dark:hover:bg-[#1C2245] transition-colors">{t.nav.roi}</a>
+                  <a href="#pricing" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2.5 rounded-2xl hover:bg-[#F4F1FA] dark:hover:bg-[#1C2245] transition-colors">{t.nav.pricing}</a>
+                  <a href="#faq" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2.5 rounded-2xl hover:bg-[#F4F1FA] dark:hover:bg-[#1C2245] transition-colors">{t.nav.faq}</a>
                 </div>
                 <div className="pt-3 border-t border-[#E7E1F2] dark:border-[#22294D] flex flex-col gap-3">
                   <div className="flex items-center justify-between">
                     <LanguageSwitcher lang={lang} onChangeLang={onChangeLang} />
+                    {isAuthenticated && (
+                      <button
+                        type="button"
+                        onClick={() => { setMobileMenuOpen(false); onDashboard(); }}
+                        className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full bg-gradient-to-r from-[#F43F7A] to-[#7C3AED] text-white text-xs font-bold shadow-sm whitespace-nowrap"
+                      >
+                        <span>{t.nav.dashboard}</span>
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                   {!isAuthenticated && (
                     <div className="grid grid-cols-2 gap-2">
