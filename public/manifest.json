@@ -1,9 +1,9 @@
 {
-  "id": "/",
+  "id": "/people",
   "short_name": "Kardly.site",
-  "name": "Kardly.site — Kurumsal Dijital Kartvizit",
-  "start_url": "/",
-  "scope": "/",
+  "name": "Kardly.site — Kurumsal Yönetim Paneli",
+  "start_url": "/people",
+  "scope": "/people",
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#0B0E22",

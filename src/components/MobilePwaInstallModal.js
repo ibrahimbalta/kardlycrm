@@ -111,19 +111,22 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
       };
     }
 
+    const currentPath = typeof window !== 'undefined' ? window.location.pathname : '/';
+    const isMarketingPage = ['/', '/nasil-calisir', '/how-it-works', '/login', '/register'].includes(currentPath);
+
     let timer = null;
     try {
       const wasInstalled = localStorage.getItem(getInstalledKey()) === '1';
       const dismissedAt = Number(localStorage.getItem(DISMISS_KEY) || 0);
       const recentlyDismissed = dismissedAt > 0 && Date.now() - dismissedAt < DISMISS_COOLDOWN_MS;
 
-      if (!wasInstalled && !recentlyDismissed && detectIsMobileViewport()) {
+      if (!isMarketingPage && !wasInstalled && !recentlyDismissed && detectIsMobileViewport()) {
         timer = setTimeout(() => {
           setIsOpen(true);
         }, 1100);
       }
     } catch {
-      if (detectIsMobileViewport()) {
+      if (!isMarketingPage && detectIsMobileViewport()) {
         timer = setTimeout(() => setIsOpen(true), 1100);
       }
     }
@@ -143,6 +146,12 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
     setIsOpen(false);
   };
 
+  const isStandalone = detectIsStandalone();
+  const shortcutDownloadUrl =
+    typeof window !== 'undefined'
+      ? `/api/public/card-shortcut?path=${encodeURIComponent(window.location.pathname || '/')}`
+      : '/api/public/card-shortcut?path=/';
+
   const handleOpenInChrome = () => {
     if (typeof window === 'undefined') return;
     const hostPath = `${window.location.host}${window.location.pathname}${window.location.search}`;
@@ -151,18 +160,7 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
 
   const handleDownloadOfflineShortcut = () => {
     if (typeof window === 'undefined') return;
-    const cardUrl = window.location.href;
-    const safeName = (cardContext?.cardName || 'Kardly.site Dijital Kartvizit').replace(/[<>&"]/g, '');
-    const safeTitle = [cardContext?.cardTitle, cardContext?.cardCompany].filter(Boolean).join(' • ').replace(/[<>&"]/g, '');
-    const htmlContent = `<!doctype html><html lang="tr"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${safeName}</title><meta http-equiv="refresh" content="0;url=${cardUrl}"/><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif;background:#0B1021;color:#fff;padding:24px;text-align:center}.card{max-width:380px;width:100%;padding:28px;border-radius:24px;background:#141A33;border:1px solid rgba(255,255,255,.12)}.btn{display:inline-block;margin-top:18px;padding:12px 24px;border-radius:999px;background:#F43F7A;color:#fff;font-weight:700;text-decoration:none}</style></head><body><div class="card"><h2 style="margin:0 0 6px">${safeName}</h2><p style="margin:0;color:#CBD5E1;font-size:14px">${safeTitle || 'Dijital Kartvizit'}</p><a class="btn" href="${cardUrl}">Kartviziti Aç</a></div></body></html>`;
-    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    const slugPart = (window.location.pathname || 'kartvizit').replace(/[^a-zA-Z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'kartvizit';
-    a.href = url;
-    a.download = `${slugPart}-kartvizit.html`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    window.location.assign(shortcutDownloadUrl);
     setOfflineDownloaded(true);
   };
 
@@ -192,8 +190,12 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
       }
       return;
     }
-    if (isInApp && isAndroid) {
+    if (isAndroid && (isInApp || isStandalone)) {
       handleOpenInChrome();
+      return;
+    }
+    if (showManualHint) {
+      handleDownloadOfflineShortcut();
       return;
     }
     setShowManualHint(true);
@@ -304,7 +306,9 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
           {showManualHint && !isIos && (
             <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-text-secondary dark:text-text-secondary-dark leading-relaxed space-y-2.5">
               <div>
-                Tarayıcınız doğrudan kurulum penceresi açmadıysa sağ üst menüden (<strong>⋮</strong>) veya adres çubuğundaki <strong>Yükle</strong> simgesinden <strong>&quot;Uygulamayı Yükle / Ana Ekrana Ekle&quot;</strong> seçeneğine dokunun.
+                {isStandalone
+                  ? 'Bu link şu an ana Kardly uygulaması içinden açıldı. Bu kartı ayrı simge olarak eklemek için önce Chrome’da açın ve sağ üst menüden (⋮) "Ana Ekrana Ekle / Uygulamayı Yükle" seçin.'
+                  : 'Tarayıcınız doğrudan kurulum penceresi açmadıysa sağ üst menüden (⋮) veya adres çubuğundaki Yükle simgesinden "Uygulamayı Yükle / Ana Ekrana Ekle" seçeneğine dokunun.'}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {isAndroid && (
@@ -317,14 +321,15 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
                     <span>Chrome’da Aç</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={handleDownloadOfflineShortcut}
+                <a
+                  href={shortcutDownloadUrl}
+                  download
+                  onClick={() => setOfflineDownloaded(true)}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-action text-white text-[11px] font-bold"
                 >
                   <Download className="w-3 h-3" />
                   <span>{offlineDownloaded ? 'İndirildi!' : 'Kısayol Dosyası İndir (.html)'}</span>
-                </button>
+                </a>
                 <button
                   type="button"
                   onClick={async () => {
@@ -350,11 +355,17 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
                 onClick={handleInstallClick}
                 className="flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-[#F43F7A] to-[#7C3AED] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#F43F7A]/25 active:scale-[0.98] transition-all"
               >
-                {isInApp && isAndroid && !activePrompt ? <ExternalLink className="w-4 h-4" /> : <Download className="w-4 h-4" />}
+                {!activePrompt && isAndroid && (isInApp || isStandalone)
+                  ? <ExternalLink className="w-4 h-4" />
+                  : <Download className="w-4 h-4" />}
                 <span>
                   {activePrompt
                     ? 'Uygulamayı Telefona Kur (WebAPK)'
-                    : (isInApp && isAndroid ? 'Chrome’da Aç & Kur' : 'Uygulamayı Kur / İndir')}
+                    : isAndroid && (isInApp || isStandalone)
+                    ? 'Chrome’da Aç & Kur'
+                    : showManualHint
+                    ? (offlineDownloaded ? 'Kısayol İndirildi!' : 'Kısayol Dosyası İndir (.html)')
+                    : 'Uygulamayı Kur / İndir'}
                 </span>
               </button>
             ) : (

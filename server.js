@@ -4795,6 +4795,87 @@ app.get('/manifest/:slug.json', publicReadLimiter, [
   });
 });
 
+// Downloadable offline-ready HTML shortcut card (reliable fallback for Android WebAPK/WebView where blob: downloads are blocked)
+app.get('/api/public/card-shortcut', publicReadLimiter, async (req, res, next) => {
+  try {
+    const rawPath = String(req.query.path || '').trim();
+    const parts = rawPath.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+    let cardRow = null;
+    if (parts.length === 2 && /^[a-zA-Z0-9-]+$/.test(parts[0]) && /^[a-zA-Z0-9-]+$/.test(parts[1])) {
+      cardRow = await dbGet(
+        `SELECT c.data, c.slug, c.short_code, o.slug AS org_slug
+         FROM cards c JOIN users u ON c.user_id = u.id JOIN organisations o ON u.organisation_id = o.id
+         WHERE LOWER(o.slug) = LOWER(?) AND LOWER(c.slug) = LOWER(?) LIMIT 1`,
+        [parts[0], parts[1]]
+      );
+    } else if (parts.length === 1 && /^[a-zA-Z0-9-]+$/.test(parts[0])) {
+      const id = parts[0];
+      cardRow = await dbGet(
+        `SELECT c.data, c.slug, c.short_code, o.slug AS org_slug
+         FROM cards c LEFT JOIN users u ON c.user_id = u.id LEFT JOIN organisations o ON u.organisation_id = o.id
+         WHERE c.short_code = ? OR LOWER(c.slug) = LOWER(?) LIMIT 1`,
+        [id, id]
+      );
+    }
+
+    let fullName = 'Kardly.site Dijital Kartvizit';
+    let title = 'Dijital Kartvizit';
+    let phone = '';
+    let email = '';
+    let fileSlug = 'kardly-kartvizit';
+    let targetPath = '/';
+
+    if (cardRow) {
+      let parsed = {};
+      try { parsed = JSON.parse(cardRow.data || '{}'); } catch (e) {}
+      const fn = `${parsed.personal?.firstName || ''} ${parsed.personal?.lastName || ''}`.trim();
+      if (fn) fullName = fn;
+      title = [parsed.personal?.title, parsed.personal?.company].filter(Boolean).join(' • ') || title;
+      phone = parsed.contact?.phone || '';
+      email = parsed.contact?.email || '';
+      fileSlug = (cardRow.slug || 'kartvizit').replace(/[^a-zA-Z0-9-]+/g, '-');
+      targetPath = cardRow.short_code
+        ? `/${cardRow.short_code}`
+        : (cardRow.org_slug ? `/${cardRow.org_slug}/${cardRow.slug}` : `/${cardRow.slug}`);
+    }
+
+    const origin = APP_URL || `${req.protocol}://${req.get('host')}`;
+    const liveUrl = `${origin}${targetPath}`;
+    const html = `<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>${escapeXml(fullName)}</title>
+<meta http-equiv="refresh" content="0;url=${escapeXml(liveUrl)}"/>
+<style>
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:Arial,Helvetica,sans-serif;background:linear-gradient(135deg,#0B1021,#192244);color:#fff;padding:24px;text-align:center}
+  .card{max-width:380px;width:100%;padding:28px;border-radius:24px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);box-shadow:0 20px 50px rgba(0,0,0,.35)}
+  h1{margin:0 0 6px;font-size:22px}
+  p{margin:0 0 14px;color:#CBD5E1;font-size:14px}
+  .info{font-size:13px;color:#E2E8F0;margin-bottom:18px;line-height:1.5}
+  .btn{display:inline-block;padding:13px 26px;border-radius:999px;background:#F43F7A;color:#fff;font-weight:700;text-decoration:none;font-size:14px}
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>${escapeXml(fullName)}</h1>
+    <p>${escapeXml(title)}</p>
+    ${(phone || email) ? `<div class="info">${phone ? escapeXml(phone) + '<br/>' : ''}${email ? escapeXml(email) : ''}</div>` : ''}
+    <a class="btn" href="${escapeXml(liveUrl)}">Dijital Kartviziti Aç</a>
+  </div>
+</body>
+</html>`;
+
+    res.set('Content-Type', 'text/html; charset=utf-8');
+    res.set('Content-Disposition', `attachment; filename="${fileSlug}-kartvizit.html"`);
+    res.set('Cache-Control', 'no-store');
+    res.send(html);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Dynamic themed SVG icon endpoint
 app.get('/icons/:slug.svg', publicReadLimiter, [
   identifierValidation
