@@ -651,12 +651,12 @@ export default function LandingPage({
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.65, delay: 0.2 }}
-                className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3"
+                className={isAuthenticated ? 'flex' : 'grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 max-w-lg'}
               >
                 {isAuthenticated ? (
                   <MagneticButton
                     onClick={onDashboard}
-                    className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 sm:px-7 py-3 sm:py-4 rounded-full bg-[#111633] dark:bg-[#F43F7A] text-white font-bold text-[13px] sm:text-base whitespace-nowrap shadow-xl shadow-[#111633]/15 hover:bg-[#F43F7A] dark:hover:bg-[#E11D62] transition-colors"
+                    className="group w-full sm:w-auto h-12 px-6 sm:px-7 inline-flex items-center justify-center gap-2 rounded-full bg-[#111633] dark:bg-[#F43F7A] text-white font-bold text-[13px] sm:text-sm whitespace-nowrap shadow-xl shadow-[#111633]/15 hover:bg-[#F43F7A] dark:hover:bg-[#E11D62] transition-colors"
                   >
                     <span>{t.hero.ctaDashboard}</span>
                     <ArrowUpRight className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
@@ -665,7 +665,7 @@ export default function LandingPage({
                   <>
                     <MagneticButton
                       onClick={onRegister}
-                      className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 sm:px-7 py-3 sm:py-4 rounded-full bg-[#111633] dark:bg-[#F43F7A] text-white font-bold text-[13px] sm:text-base whitespace-nowrap shadow-xl shadow-[#111633]/15 hover:bg-[#F43F7A] dark:hover:bg-[#E11D62] transition-colors"
+                      className="group w-full h-12 px-4 sm:px-5 inline-flex items-center justify-center gap-2 rounded-full bg-[#111633] dark:bg-[#F43F7A] text-white font-bold text-[13px] sm:text-sm whitespace-nowrap shadow-xl shadow-[#111633]/15 hover:bg-[#F43F7A] dark:hover:bg-[#E11D62] transition-colors"
                     >
                       <span>{t.hero.ctaRegister}</span>
                       <ArrowUpRight className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
@@ -673,7 +673,7 @@ export default function LandingPage({
                     <button
                       type="button"
                       onClick={onLogin}
-                      className="w-full sm:w-auto inline-flex items-center justify-center px-5 sm:px-6 py-3 sm:py-4 rounded-full bg-white dark:bg-[#11152B] border border-[#E7E1F2] dark:border-[#242C54] text-[#111633] dark:text-white font-bold text-[13px] sm:text-base whitespace-nowrap hover:border-[#F43F7A] transition-colors"
+                      className="w-full h-12 px-4 sm:px-5 inline-flex items-center justify-center rounded-full bg-white dark:bg-[#11152B] border border-[#E7E1F2] dark:border-[#242C54] text-[#111633] dark:text-white font-bold text-[13px] sm:text-sm whitespace-nowrap hover:border-[#F43F7A] transition-colors"
                     >
                       {t.hero.ctaLogin}
                     </button>
@@ -1940,11 +1940,11 @@ export default function LandingPage({
                 </div>
                 <h2 className="text-[1.75rem] sm:text-5xl font-extrabold tracking-tight leading-[1.1]">{t.cta.title}</h2>
                 <p className="text-sm sm:text-lg text-white/75 leading-relaxed">{t.cta.subtitle}</p>
-                <div className="pt-2 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3.5">
+                <div className={isAuthenticated ? 'pt-2 flex' : 'pt-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3.5 max-w-lg'}>
                   {isAuthenticated ? (
                     <MagneticButton
                       onClick={onDashboard}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 sm:px-7 py-3 sm:py-4 rounded-full bg-[#F43F7A] text-white font-bold text-[13px] sm:text-base whitespace-nowrap hover:bg-[#E11D62] transition-colors"
+                      className="w-full sm:w-auto h-12 px-6 sm:px-7 inline-flex items-center justify-center gap-2 rounded-full bg-[#F43F7A] text-white font-bold text-[13px] sm:text-sm whitespace-nowrap hover:bg-[#E11D62] transition-colors"
                     >
                       <span>{t.cta.btnDashboard}</span>
                       <ArrowUpRight className="w-4 h-4 shrink-0" />
@@ -1953,7 +1953,7 @@ export default function LandingPage({
                     <>
                       <MagneticButton
                         onClick={onRegister}
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 sm:px-7 py-3 sm:py-4 rounded-full bg-[#F43F7A] text-white font-bold text-[13px] sm:text-base whitespace-nowrap hover:bg-[#E11D62] transition-colors shadow-lg shadow-[#F43F7A]/25"
+                        className="w-full h-12 px-4 sm:px-6 inline-flex items-center justify-center gap-2 rounded-full bg-[#F43F7A] text-white font-bold text-[13px] sm:text-sm whitespace-nowrap hover:bg-[#E11D62] transition-colors shadow-lg shadow-[#F43F7A]/25"
                       >
                         <span>{t.cta.btnRegister}</span>
                         <ArrowUpRight className="w-4 h-4 shrink-0" />
@@ -1961,7 +1961,7 @@ export default function LandingPage({
                       <button
                         type="button"
                         onClick={onLogin}
-                        className="w-full sm:w-auto inline-flex items-center justify-center px-5 sm:px-7 py-3 sm:py-4 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold text-[13px] sm:text-base whitespace-nowrap border border-white/15 transition-colors"
+                        className="w-full h-12 px-4 sm:px-6 inline-flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white font-bold text-[13px] sm:text-sm whitespace-nowrap border border-white/15 transition-colors"
                       >
                         {t.cta.btnLogin}
                       </button>

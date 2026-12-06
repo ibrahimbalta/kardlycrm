@@ -734,10 +734,10 @@ export default function HowItWorksPage({
           <div className="rounded-[28px] p-6 sm:p-12 bg-[#111633] text-white space-y-4">
             <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight">{t.finalTitle}</h2>
             <p className="text-sm sm:text-base text-white/75 max-w-2xl">{t.finalSubtitle}</p>
-            <div className="pt-2 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
+            <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3.5 max-w-lg">
               <MagneticButton
                 onClick={isAuthenticated ? onDashboard : onRegister}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-[#F43F7A] hover:bg-[#E11D62] text-white text-sm font-bold whitespace-nowrap"
+                className="w-full h-12 px-4 sm:px-6 inline-flex items-center justify-center gap-2 rounded-full bg-[#F43F7A] hover:bg-[#E11D62] text-white text-[13px] sm:text-sm font-bold whitespace-nowrap"
               >
                 <span>{isAuthenticated ? t.ctaDashboard : t.ctaPrimary}</span>
                 <ArrowUpRight className="w-4 h-4 shrink-0" />
@@ -745,7 +745,7 @@ export default function HowItWorksPage({
               <button
                 type="button"
                 onClick={onHome}
-                className="w-full sm:w-auto inline-flex items-center justify-center px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm font-bold whitespace-nowrap border border-white/15"
+                className="w-full h-12 px-4 sm:px-6 inline-flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white text-[13px] sm:text-sm font-bold whitespace-nowrap border border-white/15"
               >
                 {t.ctaDemoLink}
               </button>
