@@ -18,6 +18,7 @@ const bcrypt = require('bcrypt');
 const nodemailer = require('nodemailer');
 const util = require('util');
 const nodeCrypto = require('crypto');
+const dnsPromises = require('dns').promises;
 const { execSync } = require('child_process');
 const sharp = require('sharp');
 const Tesseract = require('tesseract.js');
@@ -102,6 +103,38 @@ const APP_URL = process.env.APP_URL || (() => {
   }
   return 'http://localhost:3000';
 })();
+
+const RESERVED_CUSTOM_DOMAINS = new Set(['kardly.site', 'www.kardly.site', 'localhost', '127.0.0.1']);
+
+function getRequestHost(req) {
+  const raw = req.headers['x-forwarded-host'] || req.headers.host || req.hostname || '';
+  return raw.toString().split(',')[0].trim().toLowerCase().split(':')[0];
+}
+
+function getRequestOrigin(req) {
+  const rawHost = (req.headers['x-forwarded-host'] || req.headers.host || '').toString().split(',')[0].trim();
+  const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'https').toString().split(',')[0].trim();
+  if (rawHost) return `${proto}://${rawHost}`;
+  return APP_URL;
+}
+
+async function resolveOrgByHost(req, explicitHost = null) {
+  const host = (explicitHost || getRequestHost(req) || '').toString().trim().toLowerCase().replace(/:\d+$/, '');
+  if (!host || RESERVED_CUSTOM_DOMAINS.has(host)) return null;
+  try {
+    const row = await dbGet(
+      `SELECT o.id, o.slug, o.name, os.value AS custom_domain
+       FROM organisation_settings os
+       JOIN organisations o ON os.organisation_id = o.id
+       WHERE os.key = 'custom_domain' AND os.value != '' AND LOWER(os.value) = ?
+       LIMIT 1`,
+      [host]
+    );
+    return row || null;
+  } catch (e) {
+    return null;
+  }
+}
 
 // Demo Mode configuration
 const IS_DEMO_MODE = process.env.DEMO_MODE === 'true';
@@ -2675,36 +2708,48 @@ app.get('/api/cards/:orgSlug/:cardSlug', cardReadLimiter, [
   });
 });
 
-// GET Single Card (Legacy endpoint - returns first match by slug, deprecated)
+// GET Single Card (Legacy endpoint or clean slug on custom corporate domain)
 app.get('/api/cards/:slug', cardReadLimiter, [
   slugValidation
-], handleValidationErrors, (req, res, next) => {
+], handleValidationErrors, async (req, res, next) => {
   const slug = req.params.slug.toLowerCase();
-  db.get(`
-    SELECT c.slug, c.user_id, c.data, c.short_code, u.organisation_id, o.slug as org_slug
-    FROM cards c
-    JOIN users u ON c.user_id = u.id
-    LEFT JOIN organisations o ON u.organisation_id = o.id
-    WHERE c.slug = ? LIMIT 1
-  `, [slug], async (err, row) => {
-    if (err) return next(err);
-    if (!row) return res.status(404).json({ error: "Card not found" });
-    try {
-      const cardData = await enrichPublicCardData(JSON.parse(row.data), {
-        slug: row.slug,
-        shortCode: row.short_code,
-        orgSlug: row.org_slug,
-        organisationId: row.organisation_id,
-        cardUserId: row.user_id,
-        req,
-      });
-      res.setHeader('Cache-Control', 'private, no-store');
-      res.setHeader('X-Deprecated', 'true');
-      res.json(cardData);
-    } catch (e) {
-      next(e);
+  try {
+    const customOrg = await resolveOrgByHost(req);
+    let row = null;
+    if (customOrg) {
+      row = await dbGet(`
+        SELECT c.slug, c.user_id, c.data, c.short_code, u.organisation_id, o.slug as org_slug
+        FROM cards c
+        JOIN users u ON c.user_id = u.id
+        JOIN organisations o ON u.organisation_id = o.id
+        WHERE LOWER(c.slug) = ? AND u.organisation_id = ?
+        LIMIT 1
+      `, [slug, customOrg.id]);
     }
-  });
+    if (!row) {
+      row = await dbGet(`
+        SELECT c.slug, c.user_id, c.data, c.short_code, u.organisation_id, o.slug as org_slug
+        FROM cards c
+        JOIN users u ON c.user_id = u.id
+        LEFT JOIN organisations o ON u.organisation_id = o.id
+        WHERE c.slug = ? LIMIT 1
+      `, [slug]);
+    }
+    if (!row) return res.status(404).json({ error: "Card not found" });
+    const cardData = await enrichPublicCardData(JSON.parse(row.data), {
+      slug: row.slug,
+      shortCode: row.short_code,
+      orgSlug: row.org_slug,
+      organisationId: row.organisation_id,
+      cardUserId: row.user_id,
+      req,
+    });
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (!customOrg) res.setHeader('X-Deprecated', 'true');
+    res.json(cardData);
+  } catch (e) {
+    next(e);
+  }
 });
 
 // GET Admin Card by Owner (Admin endpoint - fetch a specific user's card by userId and slug)
@@ -3568,12 +3613,28 @@ app.post('/api/admin/settings', requireAuth, requireRole('owner'), apiLimiter, c
 
   if (custom_domain !== undefined) {
     const cleanDomain = typeof custom_domain === 'string'
-      ? custom_domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/[^a-z0-9.-]/g, '').substring(0, 150)
+      ? custom_domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/:\d+$/, '').replace(/[^a-z0-9.-]/g, '').replace(/^\.+|\.+$/g, '').substring(0, 150)
       : '';
-    promises.push(dbRun(
-      "INSERT INTO organisation_settings (organisation_id, key, value, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(organisation_id, key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
-      [req.user.organisationId, 'custom_domain', cleanDomain]
-    ));
+    if (cleanDomain && (RESERVED_CUSTOM_DOMAINS.has(cleanDomain) || !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(cleanDomain))) {
+      return res.status(400).json({ error: 'Geçersiz veya platforma ayrılmış bir alan adı girdiniz (örn. kart.firmaniz.com).' });
+    }
+    promises.push((async () => {
+      if (cleanDomain) {
+        const dup = await dbGet(
+          "SELECT organisation_id FROM organisation_settings WHERE key = 'custom_domain' AND LOWER(value) = ? AND organisation_id != ? LIMIT 1",
+          [cleanDomain, req.user.organisationId]
+        );
+        if (dup) {
+          const dupErr = new Error('Bu özel alan adı başka bir kurum tarafından kullanılıyor.');
+          dupErr.status = 409;
+          throw dupErr;
+        }
+      }
+      await dbRun(
+        "INSERT INTO organisation_settings (organisation_id, key, value, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(organisation_id, key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
+        [req.user.organisationId, 'custom_domain', cleanDomain]
+      );
+    })());
   }
 
   // Note: Subscription plan changes require checkout payment (/api/billing/checkout) or Super Admin assignment.
@@ -3634,9 +3695,93 @@ app.post('/api/admin/settings', requireAuth, requireRole('owner'), apiLimiter, c
       res.json({ success: true, updatedCardsCount });
     })
     .catch((err) => {
+      if (err && err.status) {
+        return res.status(err.status).json({ error: err.message });
+      }
       log('POST /api/admin/settings - Error saving settings', { error: err.message, stack: err.stack });
       next(err);
     });
+});
+
+// Verify custom CNAME / DNS configuration for the organization's white-label domain
+app.get('/api/admin/domain-status', requireAuth, requireRole('owner'), apiLimiter, async (req, res, next) => {
+  try {
+    let domain = String(req.query.domain || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/\/.*$/, '')
+      .replace(/:\d+$/, '')
+      .replace(/[^a-z0-9.-]/g, '');
+    if (!domain) {
+      const saved = await dbGet(
+        "SELECT value FROM organisation_settings WHERE organisation_id = ? AND key = 'custom_domain' LIMIT 1",
+        [req.user.organisationId]
+      );
+      domain = (saved?.value || '').trim().toLowerCase();
+    }
+    if (!domain) {
+      return res.status(400).json({ error: 'Önce kontrol edilecek özel alan adını girin.' });
+    }
+    if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(domain)) {
+      return res.status(400).json({ error: 'Geçersiz alan adı formatı.' });
+    }
+
+    let expectedTarget = 'kardly.site';
+    try {
+      const parsedApp = new URL(APP_URL);
+      if (parsedApp.hostname && parsedApp.hostname !== 'localhost' && parsedApp.hostname !== '127.0.0.1') {
+        expectedTarget = parsedApp.hostname.toLowerCase();
+      }
+    } catch (e) {}
+
+    const withTimeout = (p, ms = 4000) => Promise.race([
+      p,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('DNS_TIMEOUT')), ms))
+    ]);
+
+    const [cnameRes, domainARes, expectedARes] = await Promise.allSettled([
+      withTimeout(dnsPromises.resolveCname(domain)),
+      withTimeout(dnsPromises.resolve4(domain)),
+      withTimeout(dnsPromises.resolve4(expectedTarget)),
+    ]);
+
+    const cnameTargets = cnameRes.status === 'fulfilled'
+      ? (cnameRes.value || []).map((c) => String(c).toLowerCase().replace(/\.$/, ''))
+      : [];
+    const resolvedIps = domainARes.status === 'fulfilled' ? (domainARes.value || []) : [];
+    const expectedIps = expectedARes.status === 'fulfilled' ? (expectedARes.value || []) : [];
+
+    const cnameMatched = cnameTargets.some((t) => t === expectedTarget || t.endsWith(`.${expectedTarget}`));
+    const ipMatched = resolvedIps.length > 0 && expectedIps.length > 0 && resolvedIps.some((ip) => expectedIps.includes(ip));
+    const dnsVerified = Boolean(cnameMatched || ipMatched);
+
+    let status = 'unconfigured';
+    let message = `${domain} için henüz ${expectedTarget} adresine yönlenen bir CNAME veya IP kaydı bulunamadı.`;
+    if (dnsVerified) {
+      status = 'verified';
+      message = cnameMatched
+        ? `Harika! ${domain} CNAME kaydı doğru şekilde ${cnameTargets[0]} adresine yönleniyor.`
+        : `Doğrulandı! ${domain} (${resolvedIps[0]}) sunucu IP adresi ile eşleşiyor (Cloudflare/A kaydı).`;
+    } else if (cnameTargets.length > 0 || resolvedIps.length > 0) {
+      status = 'mismatch';
+      const found = cnameTargets.length > 0 ? `CNAME: ${cnameTargets.join(', ')}` : `IP: ${resolvedIps.join(', ')}`;
+      message = `${domain} şu anda farklı bir hedefe (${found}) yönleniyor. Lütfen CNAME değerini ${expectedTarget} olarak güncelleyin.`;
+    }
+
+    res.json({
+      domain,
+      expectedTarget,
+      cnameTargets,
+      resolvedIps,
+      expectedIps,
+      dnsVerified,
+      status,
+      message,
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 // --- USER MANAGEMENT ENDPOINTS (Owners only) ---
@@ -4674,10 +4819,11 @@ app.get('/api/auth/verify-email/:token', publicReadLimiter, [
 });
 
 // Shared helper to serve dynamic per-card Web App Manifest (supports /:slug.json and /:orgSlug/:cardSlug.json)
-async function serveDynamicCardManifest({ orgSlug, identifierParam, res, next }) {
+async function serveDynamicCardManifest({ req, orgSlug, identifierParam, res, next }) {
   const originalIdentifier = String(identifierParam || '').trim();
   const isShortCode = !orgSlug && /^[a-zA-Z0-9]{7}$/.test(originalIdentifier);
   const identifier = isShortCode ? originalIdentifier : originalIdentifier.toLowerCase();
+  const customOrg = (!orgSlug && req) ? await resolveOrgByHost(req) : null;
 
   let baseManifest = {
     short_name: 'Kardly.site',
@@ -4710,76 +4856,85 @@ async function serveDynamicCardManifest({ orgSlug, identifierParam, res, next })
     // fallback is fine
   }
 
-  let query;
-  let params;
-  if (orgSlug) {
-    query = `
-      SELECT c.data, c.slug, c.short_code, o.slug AS org_slug
-      FROM cards c
-      JOIN users u ON c.user_id = u.id
-      JOIN organisations o ON u.organisation_id = o.id
-      WHERE LOWER(o.slug) = LOWER(?) AND LOWER(c.slug) = LOWER(?)
-      LIMIT 1
-    `;
-    params = [String(orgSlug).trim(), identifier];
-  } else if (isShortCode) {
-    query = "SELECT data, slug, short_code, NULL AS org_slug FROM cards WHERE short_code = ? LIMIT 1";
-    params = [identifier];
-  } else {
-    query = "SELECT data, slug, short_code, NULL AS org_slug FROM cards WHERE LOWER(slug) = LOWER(?) LIMIT 1";
-    params = [identifier];
-  }
-
-  db.get(query, params, (err, row) => {
-    if (err) return next(err);
-    if (!row) {
-      return res.status(404).json({ error: 'Card not found' });
-    }
-
-    const cardSlug = row.slug;
-    let cardName = 'Kardly.site Kartvizit';
-    let cardTitle = '';
-    let cardCompany = '';
-    if (row && row.data) {
-      try {
-        const parsed = JSON.parse(row.data);
-        const first = (parsed.personal?.firstName || '').trim();
-        const last = (parsed.personal?.lastName || '').trim();
-        const full = `${first} ${last}`.trim();
-        cardTitle = (parsed.personal?.title || '').trim();
-        cardCompany = (parsed.personal?.company || '').trim();
-        cardName = full || cardCompany || cardName;
-      } catch (e) {
-        // fallback to default cardName
+  let row = null;
+  try {
+    if (orgSlug) {
+      row = await dbGet(`
+        SELECT c.data, c.slug, c.short_code, o.slug AS org_slug
+        FROM cards c
+        JOIN users u ON c.user_id = u.id
+        JOIN organisations o ON u.organisation_id = o.id
+        WHERE LOWER(o.slug) = LOWER(?) AND LOWER(c.slug) = LOWER(?)
+        LIMIT 1
+      `, [String(orgSlug).trim(), identifier]);
+    } else if (isShortCode) {
+      row = await dbGet("SELECT data, slug, short_code, NULL AS org_slug FROM cards WHERE short_code = ? LIMIT 1", [identifier]);
+    } else {
+      if (customOrg) {
+        row = await dbGet(`
+          SELECT c.data, c.slug, c.short_code, o.slug AS org_slug
+          FROM cards c
+          JOIN users u ON c.user_id = u.id
+          JOIN organisations o ON u.organisation_id = o.id
+          WHERE u.organisation_id = ? AND LOWER(c.slug) = LOWER(?)
+          LIMIT 1
+        `, [customOrg.id, identifier]);
+      }
+      if (!row) {
+        row = await dbGet("SELECT data, slug, short_code, NULL AS org_slug FROM cards WHERE LOWER(slug) = LOWER(?) LIMIT 1", [identifier]);
       }
     }
+  } catch (err) {
+    return next(err);
+  }
 
-    const startUrl = row.org_slug
-      ? `/${row.org_slug}/${cardSlug}`
-      : `/${originalIdentifier}`;
+  if (!row) {
+    return res.status(404).json({ error: 'Card not found' });
+  }
 
-    const manifest = {
-      ...baseManifest,
-      id: startUrl,
-      name: cardName,
-      short_name: cardName.length > 20 ? cardName.slice(0, 20) : cardName,
-      description: cardTitle
-        ? `${cardName} — ${cardTitle}${cardCompany ? ` (${cardCompany})` : ''}`
-        : `${cardName} — Dijital Kartvizit`,
-      start_url: startUrl,
-      scope: startUrl,
-      icons: [
-        { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-        { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-        { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-        { src: `/icons/${cardSlug}.svg`, sizes: 'any', type: 'image/svg+xml', purpose: 'any' }
-      ]
-    };
+  const cardSlug = row.slug;
+  let cardName = 'Kardly.site Kartvizit';
+  let cardTitle = '';
+  let cardCompany = '';
+  if (row && row.data) {
+    try {
+      const parsed = JSON.parse(row.data);
+      const first = (parsed.personal?.firstName || '').trim();
+      const last = (parsed.personal?.lastName || '').trim();
+      const full = `${first} ${last}`.trim();
+      cardTitle = (parsed.personal?.title || '').trim();
+      cardCompany = (parsed.personal?.company || '').trim();
+      cardName = full || cardCompany || cardName;
+    } catch (e) {
+      // fallback to default cardName
+    }
+  }
 
-    res.set('Cache-Control', 'no-cache');
-    res.type('application/manifest+json; charset=utf-8');
-    res.send(JSON.stringify(manifest));
-  });
+  const startUrl = (row.org_slug && !customOrg)
+    ? `/${row.org_slug}/${cardSlug}`
+    : `/${originalIdentifier}`;
+
+  const manifest = {
+    ...baseManifest,
+    id: startUrl,
+    name: cardName,
+    short_name: cardName.length > 20 ? cardName.slice(0, 20) : cardName,
+    description: cardTitle
+      ? `${cardName} — ${cardTitle}${cardCompany ? ` (${cardCompany})` : ''}`
+      : `${cardName} — Dijital Kartvizit`,
+    start_url: startUrl,
+    scope: startUrl,
+    icons: [
+      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: `/icons/${cardSlug}.svg`, sizes: 'any', type: 'image/svg+xml', purpose: 'any' }
+    ]
+  };
+
+  res.set('Cache-Control', 'no-cache');
+  res.type('application/manifest+json; charset=utf-8');
+  res.send(JSON.stringify(manifest));
 }
 
 // Dynamic per-card manifest endpoints (both /:orgSlug/:cardSlug.json and /:slug.json)
@@ -4788,6 +4943,7 @@ app.get('/manifest/:orgSlug/:cardSlug.json', publicReadLimiter, [
   param('cardSlug').trim().matches(/^[a-zA-Z0-9-]+$/).withMessage('Invalid card identifier')
 ], handleValidationErrors, (req, res, next) => {
   return serveDynamicCardManifest({
+    req,
     orgSlug: req.params.orgSlug,
     identifierParam: req.params.cardSlug,
     res,
@@ -4799,6 +4955,7 @@ app.get('/manifest/:slug.json', publicReadLimiter, [
   identifierValidation
 ], handleValidationErrors, (req, res, next) => {
   return serveDynamicCardManifest({
+    req,
     orgSlug: null,
     identifierParam: req.params.slug,
     res,
@@ -4811,6 +4968,7 @@ app.get('/api/public/card-shortcut', publicReadLimiter, async (req, res, next) =
   try {
     const rawPath = String(req.query.path || '').trim();
     const parts = rawPath.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+    const customOrg = await resolveOrgByHost(req);
     let cardRow = null;
     if (parts.length === 2 && /^[a-zA-Z0-9-]+$/.test(parts[0]) && /^[a-zA-Z0-9-]+$/.test(parts[1])) {
       cardRow = await dbGet(
@@ -4821,12 +4979,22 @@ app.get('/api/public/card-shortcut', publicReadLimiter, async (req, res, next) =
       );
     } else if (parts.length === 1 && /^[a-zA-Z0-9-]+$/.test(parts[0])) {
       const id = parts[0];
-      cardRow = await dbGet(
-        `SELECT c.data, c.slug, c.short_code, o.slug AS org_slug
-         FROM cards c LEFT JOIN users u ON c.user_id = u.id LEFT JOIN organisations o ON u.organisation_id = o.id
-         WHERE c.short_code = ? OR LOWER(c.slug) = LOWER(?) LIMIT 1`,
-        [id, id]
-      );
+      if (customOrg) {
+        cardRow = await dbGet(
+          `SELECT c.data, c.slug, c.short_code, o.slug AS org_slug
+           FROM cards c JOIN users u ON c.user_id = u.id JOIN organisations o ON u.organisation_id = o.id
+           WHERE u.organisation_id = ? AND LOWER(c.slug) = LOWER(?) LIMIT 1`,
+          [customOrg.id, id]
+        );
+      }
+      if (!cardRow) {
+        cardRow = await dbGet(
+          `SELECT c.data, c.slug, c.short_code, o.slug AS org_slug
+           FROM cards c LEFT JOIN users u ON c.user_id = u.id LEFT JOIN organisations o ON u.organisation_id = o.id
+           WHERE c.short_code = ? OR LOWER(c.slug) = LOWER(?) LIMIT 1`,
+          [id, id]
+        );
+      }
     }
 
     let fullName = 'Kardly.site Dijital Kartvizit';
@@ -4845,12 +5013,14 @@ app.get('/api/public/card-shortcut', publicReadLimiter, async (req, res, next) =
       phone = parsed.contact?.phone || '';
       email = parsed.contact?.email || '';
       fileSlug = (cardRow.slug || 'kartvizit').replace(/[^a-zA-Z0-9-]+/g, '-');
-      targetPath = cardRow.short_code
-        ? `/${cardRow.short_code}`
-        : (cardRow.org_slug ? `/${cardRow.org_slug}/${cardRow.slug}` : `/${cardRow.slug}`);
+      targetPath = customOrg
+        ? `/${cardRow.slug}`
+        : (cardRow.short_code
+          ? `/${cardRow.short_code}`
+          : (cardRow.org_slug ? `/${cardRow.org_slug}/${cardRow.slug}` : `/${cardRow.slug}`));
     }
 
-    const origin = APP_URL || `${req.protocol}://${req.get('host')}`;
+    const origin = customOrg ? getRequestOrigin(req) : (APP_URL || getRequestOrigin(req));
     const liveUrl = `${origin}${targetPath}`;
     const html = `<!doctype html>
 <html lang="tr">
@@ -6531,17 +6701,9 @@ app.get('/api/org/:orgSlug/directory', publicReadLimiter, [
 
 app.get('/api/org/by-host', publicReadLimiter, async (req, res, next) => {
   try {
-    const host = (req.query.host || req.hostname || '').toString().toLowerCase().split(':')[0];
-    if (!host) return res.json({ matched: false });
-    const row = await dbGet(
-      `SELECT o.slug, o.name
-       FROM organisation_settings os
-       JOIN organisations o ON os.organisation_id = o.id
-       WHERE os.key = 'custom_domain' AND LOWER(os.value) = ? LIMIT 1`,
-      [host]
-    );
+    const row = await resolveOrgByHost(req, req.query.host || null);
     if (!row) return res.json({ matched: false });
-    res.json({ matched: true, orgSlug: row.slug, orgName: row.name });
+    res.json({ matched: true, orgSlug: row.slug, orgName: row.name, customDomain: row.custom_domain });
   } catch (err) {
     next(err);
   }
@@ -7503,7 +7665,7 @@ function stripDefaultShareMeta(html) {
     .replace(/<meta[^>]+name=["']twitter:[^"']+["'][^>]*>\s*/gi, '');
 }
 
-async function injectOrgMiniSiteMetaTags(html, orgSlug, subPath) {
+async function injectOrgMiniSiteMetaTags(html, orgSlug, subPath, reqOrigin = APP_URL) {
   const orgRow = await new Promise((resolve) => {
     db.get("SELECT id, name, slug FROM organisations WHERE LOWER(slug) = LOWER(?) LIMIT 1", [orgSlug], (err, row) => {
       resolve(err ? null : row);
@@ -7512,22 +7674,23 @@ async function injectOrgMiniSiteMetaTags(html, orgSlug, subPath) {
   if (!orgRow) return html;
 
   const brandSetting = await new Promise((resolve) => {
-    db.get("SELECT value FROM organisation_settings WHERE organisation_id = ? AND key = 'company_name' LIMIT 1", [orgRow.id], (err, row) => {
+    db.get("SELECT value FROM organisation_settings WHERE organisation_id = ? AND key = 'default_organisation' LIMIT 1", [orgRow.id], (err, row) => {
       resolve(!err && row?.value ? row.value : '');
     });
   });
 
   const orgName = escapeXml(brandSetting || orgRow.name || orgSlug);
-  const pageTitle = `${orgName} — Kurumsal İletişim & Ekip Rehberi | Kardly.site`;
+  const pageTitle = `${orgName} — Kurumsal İletişim & Ekip Rehberi`;
   const description = `${orgName} resmi kurumsal dijital kartvizit rehberi, şube konumları ve tek tık iletişim kanalları.`;
-  const pageUrl = `${APP_URL}/${orgRow.slug || orgSlug}/${subPath}`;
-  const ogImg = `${APP_URL}/graphics/og-share.png`;
+  const baseOrigin = reqOrigin || APP_URL;
+  const pageUrl = subPath ? `${baseOrigin}/${subPath === 'kurum' || subPath === 'ekip' ? `${orgRow.slug || orgSlug}/${subPath}` : subPath}` : baseOrigin;
+  const ogImg = `${baseOrigin}/graphics/og-share.png`;
 
   html = stripDefaultShareMeta(html);
   const metaTags = `
         <title>${pageTitle}</title>
         <meta name="description" content="${description}">
-        <meta property="og:site_name" content="Kardly.site">
+        <meta property="og:site_name" content="${orgName}">
         <meta property="og:url" content="${escapeXml(pageUrl)}">
         <meta property="og:title" content="${pageTitle}">
         <meta property="og:description" content="${description}">
@@ -7544,8 +7707,8 @@ async function injectOrgMiniSiteMetaTags(html, orgSlug, subPath) {
   return html.replace('</head>', metaTags + '</head>');
 }
 
-function finalizeDefaultShareMeta(html, req) {
-  const origin = APP_URL || `${req.protocol}://${req.get('host')}`;
+function finalizeDefaultShareMeta(html, req, customOrg = null) {
+  const origin = customOrg ? getRequestOrigin(req) : (APP_URL || getRequestOrigin(req));
   const absOgImg = `${origin}/graphics/og-share.png`;
   const canonicalUrl = `${origin}${req.path === '/' ? '' : req.path}`;
   html = html.replace(/content="[^"]*\/graphics\/og-share\.png"/gi, `content="${escapeXml(absOgImg)}"`);
@@ -7556,7 +7719,7 @@ function finalizeDefaultShareMeta(html, req) {
 }
 
 // Helper function to inject meta tags for social media sharing
-async function injectMetaTags(html, cardIdentifier, displayIdentifier) {
+async function injectMetaTags(html, cardIdentifier, displayIdentifier, reqOrigin = APP_URL, canonicalPath = null) {
   // cardIdentifier is what we use for lookups
   // displayIdentifier is what we show in preview URLs (might include orgSlug for org-scoped)
 
@@ -7648,10 +7811,12 @@ async function injectMetaTags(html, cardIdentifier, displayIdentifier) {
     const previewIdentifier = cardRow.short_code || cardIdentifier;
     // Add timestamp hash to force refresh when card is updated
     const updateTimestamp = cardRow.updated_at ? new Date(cardRow.updated_at).getTime() : Date.now();
-    const previewUrl = `${APP_URL}/api/cards/${previewIdentifier}/preview.png?v=${updateTimestamp}`;
+    const baseOrigin = reqOrigin || APP_URL;
+    const previewUrl = `${baseOrigin}/api/cards/${previewIdentifier}/preview.png?v=${updateTimestamp}`;
 
     // Construct canonical URL for og:url
-    const cardUrl = `${APP_URL}/${displayIdentifier}`;
+    const cardPath = canonicalPath || `/${displayIdentifier}`;
+    const cardUrl = `${baseOrigin}${cardPath.startsWith('/') ? cardPath : `/${cardPath}`}`;
 
     html = stripDefaultShareMeta(html);
     const metaTags = `
@@ -7699,32 +7864,54 @@ app.get('*', publicReadLimiter, async (req, res, next) => {
     // 2. /{orgSlug}/{cardSlug} - organization scoped
     // 3. /{slug} - legacy pattern (deprecated but still supported)
 
+    const customOrg = await resolveOrgByHost(req);
+    const reqOrigin = customOrg ? getRequestOrigin(req) : APP_URL;
+
     const pathParts = req.path.slice(1).split('/').filter(p => p.length > 0);
 
     // Pattern 1: Short code (7 characters exactly)
     const isShortCode = pathParts.length === 1 && /^[a-zA-Z0-9]{7}$/.test(pathParts[0]);
     if (isShortCode) {
       const shortCode = pathParts[0];
-      html = await injectMetaTags(html, shortCode, shortCode);
+      html = await injectMetaTags(html, shortCode, shortCode, reqOrigin, `/${shortCode}`);
+    }
+    // Custom Domain root (/ or /kurum or /ekip) -> Corporate Mini-Site
+    else if (customOrg && (pathParts.length === 0 || (pathParts.length === 1 && ['kurum', 'ekip'].includes(pathParts[0].toLowerCase())))) {
+      html = await injectOrgMiniSiteMetaTags(html, customOrg.slug, pathParts[0]?.toLowerCase() || '', reqOrigin);
     }
     // Pattern 2a: Corporate Mini-Site /{orgSlug}/kurum or /{orgSlug}/ekip
     else if (pathParts.length === 2 && ['kurum', 'ekip'].includes(pathParts[1].toLowerCase())) {
-      html = await injectOrgMiniSiteMetaTags(html, pathParts[0], pathParts[1].toLowerCase());
+      html = await injectOrgMiniSiteMetaTags(html, pathParts[0], pathParts[1].toLowerCase(), reqOrigin);
     }
     // Pattern 2b: Organization-scoped /{orgSlug}/{cardSlug}
     else if (pathParts.length === 2) {
       const [orgSlug, cardSlug] = pathParts;
       // Look up by org + card slug combination
-      html = await injectMetaTags(html, cardSlug, `${orgSlug}/${cardSlug}`);
+      html = await injectMetaTags(html, cardSlug, `${orgSlug}/${cardSlug}`, reqOrigin, `/${orgSlug}/${cardSlug}`);
+    }
+    // Custom Domain single segment /{cardSlug} -> Resolve card under customOrg
+    else if (customOrg && pathParts.length === 1 && !RESERVED_SLUGS.has(pathParts[0].toLowerCase())) {
+      const slug = pathParts[0];
+      html = await injectMetaTags(html, slug, `${customOrg.slug}/${slug}`, reqOrigin, `/${slug}`);
     }
     // Pattern 3: Legacy slug (anything that's not a short code and not org-scoped)
     else if (pathParts.length === 1 && !RESERVED_SLUGS.has(pathParts[0].toLowerCase())) {
       const slug = pathParts[0];
-      html = await injectMetaTags(html, slug, slug);
+      html = await injectMetaTags(html, slug, slug, reqOrigin, `/${slug}`);
     }
 
     // Ensure absolute og:image & og:url on general/fallback pages
-    html = finalizeDefaultShareMeta(html, req);
+    html = finalizeDefaultShareMeta(html, req, customOrg);
+
+    // Expose resolved custom corporate domain to client bundle for zero-flash routing
+    if (customOrg) {
+      const customOrgPayload = JSON.stringify({
+        orgSlug: customOrg.slug,
+        orgName: customOrg.name,
+        customDomain: customOrg.custom_domain || getRequestHost(req),
+      }).replace(/</g, '\\u003c');
+      html = html.replace('</head>', `<script>window.__KARDLY_CUSTOM_ORG__ = ${customOrgPayload};</script></head>`);
+    }
 
     // Inject nonce into script tags (case-insensitive to catch all variants)
     html = html.replace(

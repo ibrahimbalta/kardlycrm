@@ -573,15 +573,37 @@ export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
   // Note: useParams() doesn't work at App level (Routes are children), so we extract params from location.pathname
+  const [customOrg, setCustomOrg] = useState(() => (
+    typeof window !== 'undefined' && window.__KARDLY_CUSTOM_ORG__ ? window.__KARDLY_CUSTOM_ORG__ : null
+  ));
   const [view, setView] = useState(() => {
     // Initialize view based on current path - don't default to 'loading' for public routes
     const initialPath = typeof window !== 'undefined' ? window.location.pathname : '';
+    const hasCustomOrg = Boolean(typeof window !== 'undefined' && window.__KARDLY_CUSTOM_ORG__);
+    if (hasCustomOrg && (initialPath === '/' || initialPath === '/kurum' || initialPath === '/ekip')) {
+      return 'team-directory';
+    }
     const pathParts = initialPath.substring(1).split('/').filter(p => p);
     const isShortCode = pathParts.length === 1 && /^[a-zA-Z0-9]{7}$/.test(pathParts[0]) && pathParts[0] !== 'account';
     const isOrgScoped = pathParts.length === 2 && pathParts[0] && pathParts[1] && !initialPath.startsWith('/reset-password/') && !initialPath.startsWith('/verify-email/');
     const isPublicRoute = isShortCode || isOrgScoped || (pathParts.length === 1 && pathParts[0] && !initialPath.startsWith('/people') && !initialPath.startsWith('/login') && !initialPath.startsWith('/register') && !initialPath.startsWith('/setup') && !initialPath.startsWith('/settings') && !initialPath.startsWith('/users') && !initialPath.startsWith('/cards') && !initialPath.startsWith('/super-admin') && initialPath !== '/forgot-password' && !initialPath.startsWith('/reset-password/') && !initialPath.startsWith('/verify-email/') && initialPath !== '/account' && initialPath !== '/nasil-calisir' && initialPath !== '/how-it-works' && initialPath !== '/');
     return isPublicRoute ? 'public-loading' : 'loading';
   }); 
+
+  // Fallback custom-domain resolution if the cached HTML shell wasn't SSR-injected
+  useEffect(() => {
+    if (customOrg || typeof window === 'undefined') return;
+    const h = window.location.hostname.toLowerCase();
+    if (!h || h === 'kardly.site' || h === 'www.kardly.site' || h === 'localhost' || h === '127.0.0.1') return;
+    fetch(`${API_ENDPOINT}/org/by-host`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (res && res.matched && res.orgSlug) {
+          setCustomOrg({ orgSlug: res.orgSlug, orgName: res.orgName, customDomain: res.customDomain || h });
+        }
+      })
+      .catch(() => {});
+  }, [customOrg]); 
   const [data, setData] = useState(() => getDefaultTemplate(null));
   const [currentSlug, setCurrentSlug] = useState('');
   const [isPublicLoading, setIsPublicLoading] = useState(false);
@@ -968,7 +990,8 @@ const [settings, setSettings] = useState({
     const pathParts = path.substring(1).split('/').filter(p => p);
     const isShortCode = pathParts.length === 1 && /^[a-zA-Z0-9]{7}$/.test(pathParts[0]) && pathParts[0] !== 'account';
     const isOrgScoped = pathParts.length === 2 && pathParts[0] && pathParts[1] && !path.startsWith('/reset-password/') && !path.startsWith('/verify-email/');
-    const isPublicRoute = isShortCode || isOrgScoped || (pathParts.length === 1 && pathParts[0] && !path.startsWith('/people') && !path.startsWith('/login') && !path.startsWith('/register') && !path.startsWith('/setup') && !path.startsWith('/settings') && !path.startsWith('/users') && !path.startsWith('/cards') && !path.startsWith('/super-admin') && path !== '/forgot-password' && !path.startsWith('/reset-password/') && !path.startsWith('/verify-email/') && path !== '/account' && path !== '/nasil-calisir' && path !== '/how-it-works' && path !== '/');
+    const isCustomDirectoryPath = Boolean(customOrg?.orgSlug && (path === '/kurum' || path === '/ekip'));
+    const isPublicRoute = !isCustomDirectoryPath && (isShortCode || isOrgScoped || (pathParts.length === 1 && pathParts[0] && !path.startsWith('/people') && !path.startsWith('/login') && !path.startsWith('/register') && !path.startsWith('/setup') && !path.startsWith('/settings') && !path.startsWith('/users') && !path.startsWith('/cards') && !path.startsWith('/super-admin') && path !== '/forgot-password' && !path.startsWith('/reset-password/') && !path.startsWith('/verify-email/') && path !== '/account' && path !== '/nasil-calisir' && path !== '/how-it-works' && path !== '/'));
     
     if (isPublicRoute) {
       // Don't interfere with public card routes - let PublicCardRoute handle it
@@ -1126,7 +1149,11 @@ const [settings, setSettings] = useState({
           checkSession().catch(() => {});
         }
       }).catch(() => {});
-    } else if (path === '/') {
+    } else if (path === '/' || (customOrg?.orgSlug && (path === '/kurum' || path === '/ekip'))) {
+      if (customOrg?.orgSlug) {
+        setView('team-directory');
+        return;
+      }
       fetchCsrfToken();
       setView('landing');
       document.title = 'Kardly.site — Kurumsal Dijital Kartvizit Platformu';
@@ -1226,7 +1253,7 @@ const [settings, setSettings] = useState({
         document.title = "Initial Setup";
       });
     }
-  }, [location.pathname, location.search, navigate]);
+  }, [location.pathname, location.search, navigate, customOrg]);
 
 
   // checkSession: Only checks whether the current session is valid (no navigation)
@@ -2035,6 +2062,9 @@ const [settings, setSettings] = useState({
   // All admin views are consolidated here to avoid duplication
   const renderAdminViews = () => (
     <>
+      {view === 'team-directory' && customOrg?.orgSlug && (
+        <TeamDirectoryView orgSlug={customOrg.orgSlug} onNavigate={navigate} isCustomDomain={true} />
+      )}
       {view === 'landing' && (
         <LandingPage
           lang={lang}
@@ -3471,9 +3501,16 @@ const [settings, setSettings] = useState({
             API_ENDPOINT={API_ENDPOINT}
           />
         } />
+        {/* Custom-domain corporate mini-site aliases */}
+        {customOrg?.orgSlug && (
+          <>
+            <Route path="/kurum" element={<TeamDirectoryView orgSlug={customOrg.orgSlug} onNavigate={navigate} isCustomDomain={true} />} />
+            <Route path="/ekip" element={<TeamDirectoryView orgSlug={customOrg.orgSlug} onNavigate={navigate} isCustomDomain={true} />} />
+          </>
+        )}
         {/* Public corporate mini-site & team directory - must come before orgSlug/cardSlug */}
-        <Route path="/:orgSlug/kurum" element={<TeamDirectoryRoute />} />
-        <Route path="/:orgSlug/ekip" element={<TeamDirectoryRoute />} />
+        <Route path="/:orgSlug/kurum" element={<TeamDirectoryRoute customOrg={customOrg} />} />
+        <Route path="/:orgSlug/ekip" element={<TeamDirectoryRoute customOrg={customOrg} />} />
         {/* Public card routes - org-scoped must come before single slug */}
         <Route path="/:orgSlug/:cardSlug" element={
           <PublicCardRoute 
@@ -3482,6 +3519,7 @@ const [settings, setSettings] = useState({
             error={error}
             data={data}
             settings={settings}
+            customOrg={customOrg}
             darkMode={darkMode}
             toggleDarkMode={toggleDarkMode}
             showAlert={showAlert}
@@ -3496,7 +3534,7 @@ const [settings, setSettings] = useState({
             onGlobalPwaInstalled={() => setGlobalIsPwaInstalled(true)}
           />
         } />
-        {/* Public card route - matches short code or legacy slug */}
+        {/* Public card route - matches short code or legacy slug (or org slug on custom domain) */}
         <Route path="/:slug" element={
           <PublicCardRoute 
             view={view}
@@ -3504,6 +3542,7 @@ const [settings, setSettings] = useState({
             error={error}
             data={data}
             settings={settings}
+            customOrg={customOrg}
             darkMode={darkMode}
             toggleDarkMode={toggleDarkMode}
             showAlert={showAlert}
@@ -3565,19 +3604,19 @@ const [settings, setSettings] = useState({
   );
 }
 
-function TeamDirectoryRoute() {
+function TeamDirectoryRoute({ customOrg }) {
   const { orgSlug } = useParams();
   const navigate = useNavigate();
-  return <TeamDirectoryView orgSlug={orgSlug} onNavigate={navigate} />;
+  return <TeamDirectoryView orgSlug={orgSlug} onNavigate={navigate} isCustomDomain={Boolean(customOrg?.orgSlug && customOrg.orgSlug === orgSlug)} />;
 }
 
-function PublicCardRoute({ view, isPublicLoading, error, data, settings, darkMode, toggleDarkMode, showAlert, fetchCardByOrgAndSlug, fetchCardByShortCode, fetchPublicCard, globalDeferredPrompt, clearGlobalDeferredPrompt, onGlobalPwaInstalled }) {
+function PublicCardRoute({ view, isPublicLoading, error, data, settings, customOrg, darkMode, toggleDarkMode, showAlert, fetchCardByOrgAndSlug, fetchCardByShortCode, fetchPublicCard, globalDeferredPrompt, clearGlobalDeferredPrompt, onGlobalPwaInstalled }) {
   const params = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   
   
-  // Track the last fetched pathname to prevent duplicate fetches
+  // Track the last fetched pathname + customOrg key to prevent duplicate fetches
   const lastFetchedPathRef = useRef(null);
   
   // Apply app theme variant class to body for CSS overrides (swiish|minimal|custom)
@@ -3592,9 +3631,10 @@ function PublicCardRoute({ view, isPublicLoading, error, data, settings, darkMod
   // Fetch the card when the route changes
   useEffect(() => {
     const path = location.pathname;
+    const fetchKey = `${path}::${customOrg?.orgSlug || ''}`;
     
-    // Single guard: skip if we've already fetched for this exact pathname
-    if (lastFetchedPathRef.current === path) {
+    // Single guard: skip if we've already fetched for this exact pathname + org context
+    if (lastFetchedPathRef.current === fetchKey) {
       return;
     }
     
@@ -3605,13 +3645,15 @@ function PublicCardRoute({ view, isPublicLoading, error, data, settings, darkMod
     const isLegacy = pathParts.length === 1 && !isShortCode;
     
     // Mark this path as being fetched BEFORE calling fetch (prevents race conditions)
-    lastFetchedPathRef.current = path;
+    lastFetchedPathRef.current = fetchKey;
     
     // Fetch based on route type
     if (isShortCode && fetchCardByShortCode) {
       fetchCardByShortCode(pathParts[0]);
     } else if (isOrgScoped && fetchCardByOrgAndSlug) {
       fetchCardByOrgAndSlug(pathParts[0], pathParts[1]);
+    } else if (isLegacy && customOrg?.orgSlug && fetchCardByOrgAndSlug) {
+      fetchCardByOrgAndSlug(customOrg.orgSlug, pathParts[0]);
     } else if (isLegacy && fetchPublicCard) {
       fetchPublicCard(pathParts[0]);
     } else {
@@ -3619,7 +3661,7 @@ function PublicCardRoute({ view, isPublicLoading, error, data, settings, darkMod
       // Reset ref if we can't fetch (allows retry on next render if functions become available)
       lastFetchedPathRef.current = null;
     }
-  }, [location.pathname, fetchCardByOrgAndSlug, fetchCardByShortCode, fetchPublicCard]);
+  }, [location.pathname, customOrg?.orgSlug, fetchCardByOrgAndSlug, fetchCardByShortCode, fetchPublicCard]);
   
   // Show loading state while fetching card
   const pathParts = location.pathname.substring(1).split('/').filter(p => p);
@@ -7107,6 +7149,31 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
   const [showWebhookGuide, setShowWebhookGuide] = useState(false);
   const [webhookGuideTab, setWebhookGuideTab] = useState('sheets');
   const [copiedWebhookSnippet, setCopiedWebhookSnippet] = useState(false);
+  const [domainStatus, setDomainStatus] = useState(null);
+  const [isCheckingDomain, setIsCheckingDomain] = useState(false);
+
+  const handleCheckDomain = async () => {
+    const clean = (localSettings.custom_domain || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    if (!clean) {
+      if (showAlert) showAlert('Önce özel alan adınızı yazın (örn. kart.firmaniz.com).', 'error');
+      return;
+    }
+    setIsCheckingDomain(true);
+    setDomainStatus(null);
+    try {
+      const r = await apiCall(`${API_ENDPOINT}/admin/domain-status?domain=${encodeURIComponent(clean)}`);
+      const json = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setDomainStatus({ dnsVerified: false, status: 'error', message: json.error || 'DNS kontrolü yapılamadı.' });
+      } else {
+        setDomainStatus(json);
+      }
+    } catch {
+      setDomainStatus({ dnsVerified: false, status: 'error', message: 'Sunucuyla DNS doğrulaması yapılamadı.' });
+    } finally {
+      setIsCheckingDomain(false);
+    }
+  };
   const [settingsTab, setSettingsTab] = useState(() => {
     const tabParam = qs.get('tab');
     if (['brand', 'permissions', 'integrations', 'billing'].includes(tabParam)) return tabParam;
@@ -7245,7 +7312,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
       } else {
         const errorData = await res.json().catch(() => ({}));
         console.error('Save failed:', errorData);
-        if (showAlert) showAlert('Ayarlar kaydedilemedi. Lütfen tekrar deneyin.', 'error');
+        if (showAlert) showAlert(errorData.error || 'Ayarlar kaydedilemedi. Lütfen tekrar deneyin.', 'error');
       }
     } catch (e) {
       if (showAlert) showAlert('Ayarlar kaydedilirken bir hata oluştu.', 'error');
@@ -7995,20 +8062,95 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                     )}
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark mb-1.5">
+                  <div className="space-y-3">
+                    <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark">
                       Özel Kurumsal Alan Adı (CNAME)
                     </label>
-                    <input
-                      type="text"
-                      value={localSettings.custom_domain || ''}
-                      onChange={(e) => setLocalSettings(prev => ({ ...prev, custom_domain: e.target.value }))}
-                      placeholder="kart.firmaniz.com"
-                      className="w-full px-4 py-2.5 bg-surface dark:bg-surface-dark border border-border dark:border-border-dark rounded-xl text-sm text-text-primary dark:text-text-primary-dark"
-                    />
-                    <p className="text-[11px] text-text-muted dark:text-text-muted-dark mt-1.5">
-                      DNS panelinizde bu alt alan adını <code className="px-1 py-0.5 rounded bg-surface dark:bg-surface-dark border border-border dark:border-border-dark">CNAME</code> olarak kardly.site adresine yönlendirin.
-                    </p>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={localSettings.custom_domain || ''}
+                        onChange={(e) => {
+                          setLocalSettings(prev => ({ ...prev, custom_domain: e.target.value }));
+                          if (domainStatus) setDomainStatus(null);
+                        }}
+                        placeholder="kart.firmaniz.com"
+                        className="flex-1 min-w-0 px-4 py-2.5 bg-surface dark:bg-surface-dark border border-border dark:border-border-dark rounded-xl text-sm text-text-primary dark:text-text-primary-dark"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleCheckDomain}
+                        disabled={isCheckingDomain}
+                        className="px-4 py-2.5 rounded-xl bg-action/10 hover:bg-action/20 text-action text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60 shrink-0"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${isCheckingDomain ? 'animate-spin' : ''}`} />
+                        <span>{isCheckingDomain ? 'Kontrol Ediliyor...' : 'DNS Doğrula'}</span>
+                      </button>
+                    </div>
+
+                    {domainStatus && (
+                      <div className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+                        domainStatus.dnsVerified
+                          ? 'bg-emerald-50/80 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                          : 'bg-amber-50/80 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
+                      }`}>
+                        {domainStatus.dnsVerified ? (
+                          <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                        ) : (
+                          <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                        )}
+                        <div className="space-y-1">
+                          <div className="font-bold">{domainStatus.message}</div>
+                          {domainStatus.dnsVerified && (
+                            <div className="text-[11px] opacity-85">
+                              Not: DNS yönlendirmesinden sonra SSL (HTTPS) sertifikasının aktif olması için alan adının sunucu panelinden de onaylanması gerekir.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="p-3.5 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark space-y-2.5">
+                      <div className="text-[11px] font-bold text-text-primary dark:text-text-primary-dark">
+                        DNS Kaydı Kurulum Rehberi:
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-[11px] font-mono bg-card dark:bg-card-dark p-2.5 rounded-lg border border-border/70 dark:border-border-dark">
+                        <div>
+                          <span className="text-[10px] font-sans uppercase text-text-muted block">Kayıt Tipi</span>
+                          <span className="font-bold text-action">CNAME</span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-sans uppercase text-text-muted block">Ad / Host</span>
+                          <span className="font-bold truncate block">
+                            {(() => {
+                              const cleaned = (localSettings.custom_domain || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+                              const parts = cleaned.split('.').filter(Boolean);
+                              return parts.length >= 3 ? parts.slice(0, parts.length - 2).join('.') : (parts[0] || 'kart');
+                            })()}
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-sans uppercase text-text-muted block">Hedef / Değer</span>
+                          <span className="font-bold truncate block">kardly.site</span>
+                        </div>
+                      </div>
+                      {(() => {
+                        const cleanPreview = (localSettings.custom_domain || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+                        if (!cleanPreview) return null;
+                        return (
+                          <div className="text-[11px] text-text-muted dark:text-text-muted-dark space-y-1 pt-0.5">
+                            <div>
+                              <span className="font-bold text-text-secondary dark:text-text-secondary-dark">Kurumsal Mini Site:</span>{' '}
+                              <code className="text-action">https://{cleanPreview}</code>
+                            </div>
+                            <div>
+                              <span className="font-bold text-text-secondary dark:text-text-secondary-dark">Çalışan Kartviziti:</span>{' '}
+                              <code className="text-action">https://{cleanPreview}/personel-adi</code>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
                   </div>
                 </section>
 

@@ -2261,7 +2261,7 @@ export function AdminEnterpriseHub({
 /* ==========================================================================
    5. PUBLIC CORPORATE TEAM DIRECTORY (/{orgSlug}/ekip)
    ========================================================================== */
-export function TeamDirectoryView({ orgSlug, onNavigate }) {
+export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false }) {
   const [directory, setDirectory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -2376,7 +2376,7 @@ export function TeamDirectoryView({ orgSlug, onNavigate }) {
                 onClick={() => onNavigate('/')}
                 className="px-3 py-1.5 rounded-full bg-black/35 backdrop-blur-md text-white text-[11px] font-bold ring-1 ring-white/20 hover:bg-black/50 transition-colors"
               >
-                Kardly.site
+                {isCustomDomain ? directory.orgName : 'Kardly.site'}
               </button>
               <button
                 type="button"
@@ -2678,7 +2678,9 @@ export function TeamDirectoryView({ orgSlug, onNavigate }) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredMembers.map((m) => {
-              const href = m.shortCode ? `/${m.shortCode}` : `/${directory.orgSlug}/${m.slug}`;
+              const href = isCustomDomain
+                ? `/${m.slug}`
+                : (m.shortCode ? `/${m.shortCode}` : `/${directory.orgSlug}/${m.slug}`);
               const mWa = String(m.phone || '').replace(/\D/g, '');
               return (
                 <div
