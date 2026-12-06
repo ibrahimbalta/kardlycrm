@@ -1034,7 +1034,10 @@ const [settings, setSettings] = useState({
       }
       checkSession().then((session) => {
         if (session.isAuthenticated) {
-          if (session.userData?.isSuperAdmin && !session.userData?.organisationId) {
+          const returnTo = new URLSearchParams(location.search).get('returnTo');
+          if (returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') && !returnTo.startsWith('/login')) {
+            navigate(returnTo, { replace: true });
+          } else if (session.userData?.isSuperAdmin && !session.userData?.organisationId) {
             navigate('/super-admin', { replace: true });
           } else {
             navigate('/people', { replace: true });
@@ -1606,7 +1609,10 @@ const [settings, setSettings] = useState({
         await fetchCsrfToken();
         const authResult = await checkAuth();
         if (authResult.isAuthenticated) {
-          if (authResult.userData?.isSuperAdmin && !authResult.userData?.organisationId) {
+          const returnTo = new URLSearchParams(location.search).get('returnTo');
+          if (returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') && !returnTo.startsWith('/login')) {
+            navigate(returnTo, { replace: true });
+          } else if (authResult.userData?.isSuperAdmin && !authResult.userData?.organisationId) {
             navigate('/super-admin');
           } else {
             navigate('/people');
@@ -3896,7 +3902,7 @@ function CardDisplay({ data, settings, darkMode, toggleDarkMode, showAlert, isPu
     };
   }, [onGlobalPwaInstalled]);
 
-  const shouldShowInstallButton = !isPwaInstalled;
+  const shouldShowInstallButton = isPublicView || !isPwaInstalled;
 
   // Track online/offline status for UI
   useEffect(() => {
@@ -4208,7 +4214,7 @@ END:VCARD`;
     }
 
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-    if (isStandalone) {
+    if (isStandalone && !isPublicView) {
       if (typeof showAlert === 'function') {
         showAlert('Bu kartvizit zaten cihazınıza uygulama olarak yüklü.', 'info', 'Zaten Yüklü');
       }
@@ -4216,7 +4222,7 @@ END:VCARD`;
       return;
     }
 
-    window.dispatchEvent(new CustomEvent('kardly-open-pwa-modal', { detail: cardPwaDetail }));
+    window.dispatchEvent(new CustomEvent('kardly-open-pwa-modal', { detail: { ...cardPwaDetail, explicitOpen: true } }));
   };
 
   const activeSlugForScan = data?._slug || publicSlug || '';
@@ -4304,12 +4310,13 @@ END:VCARD`;
           onTrackEvent={trackCardEvent}
         />
         {isPublicView && !data?._viewerCanScan && (
-          <div className="pb-4 text-center">
+          <div className="pb-5 px-4 text-center">
             <a
-              href="/login"
-              className="text-[11px] font-semibold text-text-muted dark:text-text-muted-dark hover:text-action underline"
+              href={`/login?returnTo=${encodeURIComponent(typeof window !== 'undefined' ? window.location.pathname : '/')}`}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface/90 dark:bg-white/[0.06] ring-1 ring-black/[0.08] dark:ring-white/10 text-[11px] font-bold text-text-secondary dark:text-slate-300 hover:text-action hover:ring-action/30 transition-all"
             >
-              Kart Sahibi / Ekip Üyesi Girişi
+              <Camera className="w-3.5 h-3.5 text-action" />
+              <span>Kart Sahibi Girişi (Kart Tara OCR / Düzenle)</span>
             </a>
           </div>
         )}
@@ -4753,10 +4760,11 @@ END:VCARD`;
           {isPublicView && !data?._viewerCanScan && (
             <div>
               <a
-                href="/login"
-                className="text-[11px] font-semibold text-text-muted dark:text-text-muted-dark hover:text-action underline"
+                href={`/login?returnTo=${encodeURIComponent(typeof window !== 'undefined' ? window.location.pathname : '/')}`}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface/90 dark:bg-white/[0.06] ring-1 ring-black/[0.08] dark:ring-white/10 text-[11px] font-bold text-text-secondary dark:text-slate-300 hover:text-action hover:ring-action/30 transition-all"
               >
-                Kart Sahibi / Ekip Üyesi Girişi
+                <Camera className="w-3.5 h-3.5 text-action" />
+                <span>Kart Sahibi Girişi (Kart Tara OCR / Düzenle)</span>
               </a>
             </div>
           )}

@@ -44,6 +44,7 @@ function detectIsStandalone() {
 
 export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPrompt, isPwaInstalled }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [explicitOpen, setExplicitOpen] = useState(false);
   const [showManualHint, setShowManualHint] = useState(false);
   const [installSuccess, setInstallSuccess] = useState(false);
   const [offlineDownloaded, setOfflineDownloaded] = useState(false);
@@ -86,11 +87,6 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
     };
     window.addEventListener('kardly-card-pwa-context', handleContextChange);
 
-    if (isPwaInstalled || detectIsStandalone()) {
-      setIsOpen(false);
-      return () => window.removeEventListener('kardly-card-pwa-context', handleContextChange);
-    }
-
     const handleForceOpen = (e) => {
       if (e?.detail) {
         setCardContext(e.detail);
@@ -100,12 +96,20 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
       if (typeof window !== 'undefined' && window.__kardlyDeferredPrompt) {
         setLivePrompt(window.__kardlyDeferredPrompt);
       }
-      setShowManualHint(false);
+      setExplicitOpen(Boolean(e?.detail?.explicitOpen));
+      setShowManualHint(detectIsStandalone() && !(typeof window !== 'undefined' && window.__kardlyDeferredPrompt));
       setOfflineDownloaded(false);
       setUrlCopied(false);
       setIsOpen(true);
     };
     window.addEventListener('kardly-open-pwa-modal', handleForceOpen);
+
+    if (isPwaInstalled || detectIsStandalone()) {
+      return () => {
+        window.removeEventListener('kardly-card-pwa-context', handleContextChange);
+        window.removeEventListener('kardly-open-pwa-modal', handleForceOpen);
+      };
+    }
 
     let timer = null;
     try {
@@ -135,6 +139,7 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
     try {
       localStorage.setItem(DISMISS_KEY, String(Date.now()));
     } catch {}
+    setExplicitOpen(false);
     setIsOpen(false);
   };
 
@@ -194,7 +199,7 @@ export default function MobilePwaInstallModal({ deferredPrompt, clearDeferredPro
     setShowManualHint(true);
   };
 
-  if (!isOpen || isPwaInstalled) return null;
+  if (!isOpen || (isPwaInstalled && !explicitOpen)) return null;
 
   const isCardMode = Boolean(cardContext?.cardName);
   const modalTitle = isCardMode
