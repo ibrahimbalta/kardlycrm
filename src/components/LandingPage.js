@@ -372,6 +372,7 @@ export default function LandingPage({
   onLogin,
   onDashboard,
   onSelectPlan,
+  onHowItWorks,
 }) {
   const t = TRANSLATIONS[lang] || TRANSLATIONS.tr;
   const personas = t.hero.personas || [];
@@ -479,13 +480,20 @@ export default function LandingPage({
               <img src="/graphics/Kardly_Logo_DarkBg.svg" alt="Kardly.site" className="h-7 sm:h-9 w-auto hidden dark:block" />
             </a>
 
-            <nav className="hidden lg:flex items-center gap-6 text-[13px] font-semibold text-[#475070] dark:text-[#CBD5E1]">
-              <a href="#solutions" className="hover:text-[#111633] dark:hover:text-white transition-colors">{t.nav.solutions}</a>
-              <a href="#governance" className="hover:text-[#111633] dark:hover:text-white transition-colors">{t.nav.governance}</a>
-              <a href="#templates" className="hover:text-[#111633] dark:hover:text-white transition-colors">{t.nav.templates}</a>
-              <a href="#roi" className="hover:text-[#111633] dark:hover:text-white transition-colors">{t.nav.roi}</a>
-              <a href="#pricing" className="hover:text-[#111633] dark:hover:text-white transition-colors">{t.nav.pricing}</a>
-              <a href="#faq" className="hover:text-[#111633] dark:hover:text-white transition-colors">{t.nav.faq}</a>
+            <nav className="hidden lg:flex items-center gap-5 text-[13px] font-semibold text-[#475070] dark:text-[#CBD5E1]">
+              <button
+                type="button"
+                onClick={onHowItWorks}
+                className="text-[#F43F7A] font-extrabold hover:opacity-80 transition-opacity whitespace-nowrap"
+              >
+                {t.nav.howItWorks}
+              </button>
+              <a href="#solutions" className="hover:text-[#111633] dark:hover:text-white transition-colors whitespace-nowrap">{t.nav.solutions}</a>
+              <a href="#governance" className="hover:text-[#111633] dark:hover:text-white transition-colors whitespace-nowrap">{t.nav.governance}</a>
+              <a href="#templates" className="hover:text-[#111633] dark:hover:text-white transition-colors whitespace-nowrap">{t.nav.templates}</a>
+              <a href="#roi" className="hover:text-[#111633] dark:hover:text-white transition-colors whitespace-nowrap">{t.nav.roi}</a>
+              <a href="#pricing" className="hover:text-[#111633] dark:hover:text-white transition-colors whitespace-nowrap">{t.nav.pricing}</a>
+              <a href="#faq" className="hover:text-[#111633] dark:hover:text-white transition-colors whitespace-nowrap">{t.nav.faq}</a>
             </nav>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -553,6 +561,13 @@ export default function LandingPage({
                 className="lg:hidden mt-2 max-w-7xl mx-auto p-4 rounded-3xl bg-white/95 dark:bg-[#11152B]/95 backdrop-blur-xl border border-[#E7E1F2] dark:border-[#22294D] shadow-2xl space-y-3"
               >
                 <div className="grid grid-cols-2 gap-1.5 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => { setMobileMenuOpen(false); if (onHowItWorks) onHowItWorks(); }}
+                    className="col-span-2 text-left px-3 py-2.5 rounded-2xl bg-[#FFF1F6] dark:bg-[#271530] text-[#F43F7A] font-extrabold transition-colors"
+                  >
+                    {t.nav.howItWorks}
+                  </button>
                   <a href="#solutions" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2.5 rounded-2xl hover:bg-[#F4F1FA] dark:hover:bg-[#1C2245] transition-colors">{t.nav.solutions}</a>
                   <a href="#governance" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2.5 rounded-2xl hover:bg-[#F4F1FA] dark:hover:bg-[#1C2245] transition-colors">{t.nav.governance}</a>
                   <a href="#templates" onClick={() => setMobileMenuOpen(false)} className="px-3 py-2.5 rounded-2xl hover:bg-[#F4F1FA] dark:hover:bg-[#1C2245] transition-colors">{t.nav.templates}</a>
@@ -1969,6 +1984,9 @@ export default function LandingPage({
             <div className="md:col-span-3 space-y-2.5 text-sm">
               <div className="font-extrabold text-[#111633] dark:text-white">{t.footer.product}</div>
               <div className="flex flex-col gap-2 text-[#64708C] dark:text-[#94A3B8]">
+                <button type="button" onClick={onHowItWorks} className="text-left hover:text-[#F43F7A] font-semibold text-[#F43F7A]">
+                  {t.nav.howItWorks}
+                </button>
                 <a href="#solutions" className="hover:text-[#F43F7A]">{t.nav.solutions}</a>
                 <a href="#governance" className="hover:text-[#F43F7A]">{t.nav.governance}</a>
                 <a href="#templates" className="hover:text-[#F43F7A]">{t.nav.templates}</a>

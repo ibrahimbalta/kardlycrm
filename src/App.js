@@ -20,6 +20,7 @@ import { SortableContext, verticalListSortingStrategy, useSortable } from '@dnd-
 import { CSS } from '@dnd-kit/utilities';
 import { arrayMove } from '@dnd-kit/sortable';
 import LandingPage, { LanguageSwitcher } from './components/LandingPage';
+import HowItWorksPage from './components/HowItWorksPage';
 import { TurkeyBusinessCardBlocks, TurkeyBusinessEditor } from './components/TurkeyBusinessModules';
 import { CardStyleSelector, RichCardLayout } from './components/CardTemplates';
 import { LeadCaptureModal, SuspendedCardView, QuickStatusModal, AdminEnterpriseHub, TeamDirectoryView, CardScannerLeadModal, CreateCardWizardModal, CardAssignModal } from './components/EnterpriseModules';
@@ -578,7 +579,7 @@ export default function App() {
     const pathParts = initialPath.substring(1).split('/').filter(p => p);
     const isShortCode = pathParts.length === 1 && /^[a-zA-Z0-9]{7}$/.test(pathParts[0]) && pathParts[0] !== 'account';
     const isOrgScoped = pathParts.length === 2 && pathParts[0] && pathParts[1] && !initialPath.startsWith('/reset-password/') && !initialPath.startsWith('/verify-email/');
-    const isPublicRoute = isShortCode || isOrgScoped || (pathParts.length === 1 && pathParts[0] && !initialPath.startsWith('/people') && !initialPath.startsWith('/login') && !initialPath.startsWith('/register') && !initialPath.startsWith('/setup') && !initialPath.startsWith('/settings') && !initialPath.startsWith('/users') && !initialPath.startsWith('/cards') && !initialPath.startsWith('/super-admin') && initialPath !== '/forgot-password' && !initialPath.startsWith('/reset-password/') && !initialPath.startsWith('/verify-email/') && initialPath !== '/account' && initialPath !== '/');
+    const isPublicRoute = isShortCode || isOrgScoped || (pathParts.length === 1 && pathParts[0] && !initialPath.startsWith('/people') && !initialPath.startsWith('/login') && !initialPath.startsWith('/register') && !initialPath.startsWith('/setup') && !initialPath.startsWith('/settings') && !initialPath.startsWith('/users') && !initialPath.startsWith('/cards') && !initialPath.startsWith('/super-admin') && initialPath !== '/forgot-password' && !initialPath.startsWith('/reset-password/') && !initialPath.startsWith('/verify-email/') && initialPath !== '/account' && initialPath !== '/nasil-calisir' && initialPath !== '/how-it-works' && initialPath !== '/');
     return isPublicRoute ? 'public-loading' : 'loading';
   }); 
   const [data, setData] = useState(() => getDefaultTemplate(null));
@@ -967,7 +968,7 @@ const [settings, setSettings] = useState({
     const pathParts = path.substring(1).split('/').filter(p => p);
     const isShortCode = pathParts.length === 1 && /^[a-zA-Z0-9]{7}$/.test(pathParts[0]) && pathParts[0] !== 'account';
     const isOrgScoped = pathParts.length === 2 && pathParts[0] && pathParts[1] && !path.startsWith('/reset-password/') && !path.startsWith('/verify-email/');
-    const isPublicRoute = isShortCode || isOrgScoped || (pathParts.length === 1 && pathParts[0] && !path.startsWith('/people') && !path.startsWith('/login') && !path.startsWith('/register') && !path.startsWith('/setup') && !path.startsWith('/settings') && !path.startsWith('/users') && !path.startsWith('/cards') && !path.startsWith('/super-admin') && path !== '/forgot-password' && !path.startsWith('/reset-password/') && !path.startsWith('/verify-email/') && path !== '/account' && path !== '/');
+    const isPublicRoute = isShortCode || isOrgScoped || (pathParts.length === 1 && pathParts[0] && !path.startsWith('/people') && !path.startsWith('/login') && !path.startsWith('/register') && !path.startsWith('/setup') && !path.startsWith('/settings') && !path.startsWith('/users') && !path.startsWith('/cards') && !path.startsWith('/super-admin') && path !== '/forgot-password' && !path.startsWith('/reset-password/') && !path.startsWith('/verify-email/') && path !== '/account' && path !== '/nasil-calisir' && path !== '/how-it-works' && path !== '/');
     
     if (isPublicRoute) {
       // Don't interfere with public card routes - let PublicCardRoute handle it
@@ -1113,6 +1114,15 @@ const [settings, setSettings] = useState({
       }).catch(() => {
         navigate('/login', { replace: true });
       });
+    } else if (path === '/nasil-calisir' || path === '/how-it-works') {
+      fetchCsrfToken();
+      setView('how-it-works');
+      document.title = 'Nasıl Çalışır? — Örnek Şirket Hikayesi | Kardly.site';
+      checkSetupStatus().then((status) => {
+        if (status?.setupComplete) {
+          checkSession().catch(() => {});
+        }
+      }).catch(() => {});
     } else if (path === '/') {
       fetchCsrfToken();
       setView('landing');
@@ -2028,6 +2038,7 @@ const [settings, setSettings] = useState({
           isAuthenticated={isAuthenticated}
           onRegister={() => navigate('/register')}
           onLogin={() => navigate('/login')}
+          onHowItWorks={() => navigate('/nasil-calisir')}
           onDashboard={() => navigate(isSuperAdmin && userRole === 'super_admin' ? '/super-admin' : '/people')}
           onSelectPlan={(planKey, cycle) => {
             if (isAuthenticated) {
@@ -2038,6 +2049,19 @@ const [settings, setSettings] = useState({
               navigate('/register?plan=enterprise&cycle=yearly');
             }
           }}
+        />
+      )}
+      {view === 'how-it-works' && (
+        <HowItWorksPage
+          lang={lang}
+          onChangeLang={handleChangeLang}
+          darkMode={darkMode}
+          toggleDarkMode={toggleDarkMode}
+          isAuthenticated={isAuthenticated}
+          onHome={() => navigate('/')}
+          onRegister={() => navigate('/register')}
+          onLogin={() => navigate('/login')}
+          onDashboard={() => navigate(isSuperAdmin && userRole === 'super_admin' ? '/super-admin' : '/people')}
         />
       )}
       {view === 'admin-register' && (
@@ -3430,6 +3454,8 @@ const [settings, setSettings] = useState({
         <Route path="/super-admin" element={renderAdminViews()} />
         <Route path="/users" element={renderAdminViews()} />
         <Route path="/cards" element={renderAdminViews()} />
+        <Route path="/nasil-calisir" element={renderAdminViews()} />
+        <Route path="/how-it-works" element={renderAdminViews()} />
         <Route path="/" element={renderAdminViews()} />
         {/* Invitation acceptance route - must come before public card routes */}
         <Route path="/invite/:token" element={
@@ -3780,7 +3806,7 @@ function CardDisplay({ data, settings, darkMode, toggleDarkMode, showAlert, isPu
     if (!isPublicView || typeof window === 'undefined' || typeof document === 'undefined') return;
     const path = window.location.pathname || '';
     const parts = path.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
-    const reserved = ['admin', 'login', 'register', 'setup', 'people', 'users', 'settings', 'account', 'super-admin', 'forgot-password', 'reset-password', 'verify-email', 'invite', 'cards'];
+    const reserved = ['admin', 'login', 'register', 'setup', 'people', 'users', 'settings', 'account', 'super-admin', 'forgot-password', 'reset-password', 'verify-email', 'invite', 'cards', 'nasil-calisir', 'how-it-works'];
     let dynamicHref = null;
     if (parts.length === 1 && !reserved.includes(parts[0])) {
       dynamicHref = `/manifest/${parts[0]}.json`;

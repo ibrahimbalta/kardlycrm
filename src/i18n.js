@@ -24,6 +24,7 @@ export const TRANSLATIONS = {
   tr: {
     brandTagline: 'link to success',
     nav: {
+      howItWorks: 'Nasıl Çalışır?',
       solutions: 'Çözümler',
       governance: 'Kurumsal Kontrol',
       templates: 'Şablonlar',
@@ -418,6 +419,7 @@ export const TRANSLATIONS = {
   en: {
     brandTagline: 'link to success',
     nav: {
+      howItWorks: 'How It Works',
       solutions: 'Solutions',
       governance: 'Brand Control',
       templates: 'Templates',
@@ -800,6 +802,7 @@ export const TRANSLATIONS = {
   de: {
     brandTagline: 'link to success',
     nav: {
+      howItWorks: 'So funktioniert’s',
       solutions: 'Lösungen',
       governance: 'Markenkontrolle',
       templates: 'Vorlagen',

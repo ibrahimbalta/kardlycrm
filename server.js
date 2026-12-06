@@ -2015,7 +2015,7 @@ app.get('/api/auth/me', requireAuth, apiLimiter, (req, res, next) => {
 const RESERVED_SLUGS = new Set([
   'api', 'admin', 'cards', 'uploads', 'manifest', 'icons', 'static', 'invite', 'invitations', 'register',
   'login', 'logout', 'people', 'settings', 'setup', 'users', 'reset-password', 'verify-email',
-  'forgot-password', 'change-password', 'preview', 'qr', 'short', 'new', 'edit', 'profile', 'account', 'super-admin'
+  'forgot-password', 'change-password', 'preview', 'qr', 'short', 'new', 'edit', 'profile', 'account', 'super-admin', 'nasil-calisir', 'how-it-works'
 ]);
 
 // Returns an error message if a new card may not claim this slug, otherwise null.
@@ -7625,7 +7625,7 @@ app.get('*', publicReadLimiter, async (req, res, next) => {
       html = await injectMetaTags(html, cardSlug, `${orgSlug}/${cardSlug}`);
     }
     // Pattern 3: Legacy slug (anything that's not a short code and not org-scoped)
-    else if (pathParts.length === 1) {
+    else if (pathParts.length === 1 && !RESERVED_SLUGS.has(pathParts[0].toLowerCase())) {
       const slug = pathParts[0];
       html = await injectMetaTags(html, slug, slug);
     }
