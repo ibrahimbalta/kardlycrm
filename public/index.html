@@ -40,7 +40,7 @@
 
         var path = window.location.pathname || '';
         var parts = path.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
-        var reserved = ['admin', 'login', 'register', 'setup', 'people', 'users', 'settings', 'account', 'super-admin', 'forgot-password', 'reset-password', 'verify-email', 'invite', 'cards', 'nasil-calisir', 'how-it-works'];
+        var reserved = ['admin', 'login', 'register', 'setup', 'people', 'users', 'settings', 'account', 'super-admin', 'forgot-password', 'reset-password', 'verify-email', 'invite', 'cards', 'nasil-calisir', 'how-it-works', 'kurum', 'ekip'];
         var manifestHref = null;
         if (parts.length === 1 && reserved.indexOf(parts[0]) === -1) {
           manifestHref = '/manifest/' + parts[0] + '.json';

@@ -6589,13 +6589,16 @@ app.get('/api/admin/cards/qr-pack', requireAuth, requireRole('owner'), apiLimite
       [req.user.organisationId]
     );
 
-    const origin = `${req.protocol}://${req.get('host')}`;
+    const origin = getRequestOrigin(req);
+    const customOrg = await resolveOrgByHost(req);
     const items = [];
     for (const r of rows) {
       let parsed = {};
       try { parsed = JSON.parse(r.data || '{}'); } catch (e) {}
       if (parsed.status === 'suspended') continue;
-      const fullUrl = `${origin}/${orgSlug}/${r.slug}`;
+      const fullUrl = (customOrg && customOrg.id === req.user.organisationId)
+        ? `${origin}/${r.slug}`
+        : `${origin}/${orgSlug}/${r.slug}`;
       const shortUrl = r.short_code ? `${origin}/${r.short_code}` : fullUrl;
       const qrScanUrl = `${shortUrl}?src=qr`;
       const qrDataUrl = await QRCode.toDataURL(qrScanUrl, { errorCorrectionLevel: 'M', width: 220, margin: 1 });
