@@ -636,29 +636,29 @@ export default function LandingPage({
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.65, delay: 0.2 }}
-                className="flex flex-wrap items-center gap-3"
+                className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3"
               >
                 {isAuthenticated ? (
                   <MagneticButton
                     onClick={onDashboard}
-                    className="group inline-flex items-center gap-2.5 px-7 py-4 rounded-full bg-[#111633] dark:bg-[#F43F7A] text-white font-bold text-sm sm:text-base shadow-xl shadow-[#111633]/15 hover:bg-[#F43F7A] dark:hover:bg-[#E11D62] transition-colors"
+                    className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 sm:px-7 py-3 sm:py-4 rounded-full bg-[#111633] dark:bg-[#F43F7A] text-white font-bold text-[13px] sm:text-base whitespace-nowrap shadow-xl shadow-[#111633]/15 hover:bg-[#F43F7A] dark:hover:bg-[#E11D62] transition-colors"
                   >
                     <span>{t.hero.ctaDashboard}</span>
-                    <ArrowUpRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                    <ArrowUpRight className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                   </MagneticButton>
                 ) : (
                   <>
                     <MagneticButton
                       onClick={onRegister}
-                      className="group inline-flex items-center gap-2.5 px-7 py-4 rounded-full bg-[#111633] dark:bg-[#F43F7A] text-white font-bold text-sm sm:text-base shadow-xl shadow-[#111633]/15 hover:bg-[#F43F7A] dark:hover:bg-[#E11D62] transition-colors"
+                      className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 sm:px-7 py-3 sm:py-4 rounded-full bg-[#111633] dark:bg-[#F43F7A] text-white font-bold text-[13px] sm:text-base whitespace-nowrap shadow-xl shadow-[#111633]/15 hover:bg-[#F43F7A] dark:hover:bg-[#E11D62] transition-colors"
                     >
                       <span>{t.hero.ctaRegister}</span>
-                      <ArrowUpRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                      <ArrowUpRight className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                     </MagneticButton>
                     <button
                       type="button"
                       onClick={onLogin}
-                      className="px-6 py-4 rounded-full bg-white dark:bg-[#11152B] border border-[#E7E1F2] dark:border-[#242C54] text-[#111633] dark:text-white font-bold text-sm sm:text-base hover:border-[#F43F7A] transition-colors"
+                      className="w-full sm:w-auto inline-flex items-center justify-center px-5 sm:px-6 py-3 sm:py-4 rounded-full bg-white dark:bg-[#11152B] border border-[#E7E1F2] dark:border-[#242C54] text-[#111633] dark:text-white font-bold text-[13px] sm:text-base whitespace-nowrap hover:border-[#F43F7A] transition-colors"
                     >
                       {t.hero.ctaLogin}
                     </button>
@@ -1912,41 +1912,41 @@ export default function LandingPage({
         {/* HIGH-CONTRAST CORPORATE CTA */}
         <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
           <Reveal>
-            <div className="rounded-[32px] p-9 sm:p-16 bg-[#111633] text-white relative overflow-hidden">
+            <div className="rounded-[28px] sm:rounded-[32px] p-6 sm:p-14 bg-[#111633] text-white relative overflow-hidden">
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute -right-24 -top-24 w-96 h-96 rounded-full opacity-35 blur-3xl"
                 style={{ background: 'radial-gradient(circle, #F43F7A, transparent 70%)' }}
               />
-              <div className="relative z-10 max-w-2xl space-y-5">
-                <div className="inline-flex items-center gap-2 text-xs font-extrabold tracking-[0.16em] uppercase text-[#FDA4AF]">
-                  <Sparkles className="w-3.5 h-3.5" />
+              <div className="relative z-10 max-w-2xl space-y-4 sm:space-y-5">
+                <div className="inline-flex items-center gap-2 text-[11px] sm:text-xs font-extrabold tracking-[0.16em] uppercase text-[#FDA4AF]">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span>{t.cta.eyebrow}</span>
                 </div>
-                <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08]">{t.cta.title}</h2>
-                <p className="text-base sm:text-lg text-white/75">{t.cta.subtitle}</p>
-                <div className="pt-3 flex flex-wrap items-center gap-3.5">
+                <h2 className="text-[1.75rem] sm:text-5xl font-extrabold tracking-tight leading-[1.1]">{t.cta.title}</h2>
+                <p className="text-sm sm:text-lg text-white/75 leading-relaxed">{t.cta.subtitle}</p>
+                <div className="pt-2 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3.5">
                   {isAuthenticated ? (
                     <MagneticButton
                       onClick={onDashboard}
-                      className="inline-flex items-center gap-2 px-7 py-4 rounded-full bg-[#F43F7A] text-white font-bold text-sm sm:text-base hover:bg-[#E11D62] transition-colors"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 sm:px-7 py-3 sm:py-4 rounded-full bg-[#F43F7A] text-white font-bold text-[13px] sm:text-base whitespace-nowrap hover:bg-[#E11D62] transition-colors"
                     >
                       <span>{t.cta.btnDashboard}</span>
-                      <ArrowUpRight className="w-4 h-4" />
+                      <ArrowUpRight className="w-4 h-4 shrink-0" />
                     </MagneticButton>
                   ) : (
                     <>
                       <MagneticButton
                         onClick={onRegister}
-                        className="inline-flex items-center gap-2 px-7 py-4 rounded-full bg-[#F43F7A] text-white font-bold text-sm sm:text-base hover:bg-[#E11D62] transition-colors shadow-lg shadow-[#F43F7A]/25"
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 sm:px-7 py-3 sm:py-4 rounded-full bg-[#F43F7A] text-white font-bold text-[13px] sm:text-base whitespace-nowrap hover:bg-[#E11D62] transition-colors shadow-lg shadow-[#F43F7A]/25"
                       >
                         <span>{t.cta.btnRegister}</span>
-                        <ArrowUpRight className="w-4 h-4" />
+                        <ArrowUpRight className="w-4 h-4 shrink-0" />
                       </MagneticButton>
                       <button
                         type="button"
                         onClick={onLogin}
-                        className="px-7 py-4 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold text-sm sm:text-base border border-white/15 transition-colors"
+                        className="w-full sm:w-auto inline-flex items-center justify-center px-5 sm:px-7 py-3 sm:py-4 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold text-[13px] sm:text-base whitespace-nowrap border border-white/15 transition-colors"
                       >
                         {t.cta.btnLogin}
                       </button>
