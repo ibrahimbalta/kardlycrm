@@ -7642,6 +7642,50 @@ app.post('/api/super-admin/test-email', requireAuth, requireSuperAdmin, apiLimit
   }
 });
 
+function mapCountryToLang(countryCode) {
+  const c = String(countryCode || '').trim().toUpperCase();
+  if (!c || c === 'XX' || c === 'T1') return '';
+  if (c === 'TR') return 'tr';
+  if (['DE', 'AT', 'CH', 'LI', 'LU'].includes(c)) return 'de';
+  return 'en';
+}
+
+function mapAcceptLangHeader(headerVal) {
+  const raw = String(headerVal || '').toLowerCase();
+  if (!raw) return '';
+  const first = raw.split(',')[0].split(';')[0].trim();
+  if (first.startsWith('tr')) return 'tr';
+  if (first.startsWith('de')) return 'de';
+  if (/^[a-z]{2}/.test(first)) return 'en';
+  return '';
+}
+
+// Detect visitor locale from CDN country headers (Cloudflare / Vercel / CloudFront) or Accept-Language
+app.get('/api/geo/locale', publicReadLimiter, (req, res) => {
+  const queryCountry = req.query.country ? String(req.query.country).trim().toUpperCase() : '';
+  const headerCountry = (
+    queryCountry ||
+    req.headers['cf-ipcountry'] ||
+    req.headers['x-vercel-ip-country'] ||
+    req.headers['x-country-code'] ||
+    req.headers['cloudfront-viewer-country'] ||
+    req.headers['x-geo-country'] ||
+    ''
+  ).toString().split(',')[0].trim().toUpperCase();
+
+  const geoLang = mapCountryToLang(headerCountry);
+  if (geoLang) {
+    return res.json({ country: headerCountry, lang: geoLang, source: 'geo-header' });
+  }
+
+  const acceptLang = mapAcceptLangHeader(req.headers['accept-language']);
+  if (acceptLang) {
+    return res.json({ country: '', lang: acceptLang, source: 'accept-language' });
+  }
+
+  return res.json({ country: '', lang: 'tr', source: 'default' });
+});
+
 // Readiness / Health check endpoint (for reverse proxies, Docker, PM2, uptime monitors)
 app.get('/api/health', async (req, res) => {
   try {

@@ -27,7 +27,7 @@ import { LeadCaptureModal, SuspendedCardView, QuickStatusModal, AdminEnterpriseH
 import { SubscriptionSettingsSection } from './components/SubscriptionModals';
 import { SuperAdminPanel } from './components/SuperAdminPanel';
 import MobilePwaInstallModal from './components/MobilePwaInstallModal';
-import { TRANSLATIONS, getStoredLang, setStoredLang } from './i18n';
+import { TRANSLATIONS, getStoredLang, setStoredLang, hasManualLangChoice, LangContext, useLang } from './i18n';
 
 const API_ENDPOINT = '/api';
 const APP_VERSION = require('../package.json').version;
@@ -832,11 +832,29 @@ export default function App() {
     }
   };
 
-const [lang, setLang] = useState(getStoredLang);
-  const handleChangeLang = (newLang) => {
+  const [lang, setLang] = useState(getStoredLang);
+  const handleChangeLang = (newLang, isManual = true) => {
     setLang(newLang);
-    setStoredLang(newLang);
+    setStoredLang(newLang, isManual);
   };
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang || 'tr';
+    }
+  }, [lang]);
+  useEffect(() => {
+    if (hasManualLangChoice()) return;
+    fetch(`${API_ENDPOINT}/geo/locale`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((geo) => {
+        if (!geo || !['tr', 'en', 'de'].includes(geo.lang) || hasManualLangChoice()) return;
+        if (geo.source === 'geo-header') {
+          setLang(geo.lang);
+          setStoredLang(geo.lang, false);
+        }
+      })
+      .catch(() => {});
+  }, []);
   const t = TRANSLATIONS[lang] || TRANSLATIONS.tr;
 
 const THEME_PRESETS = {
@@ -2474,13 +2492,14 @@ const [settings, setSettings] = useState({
                 </div>
 
                 <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+                  <LanguageSwitcher lang={lang} onChangeLang={handleChangeLang} className="mr-0.5 sm:mr-1 scale-90 sm:scale-100 origin-right" />
                   {isSuperAdmin && (
                     <button
                       onClick={() => navigate('/super-admin')}
                       className="hidden sm:flex px-3 py-2 rounded-full text-xs sm:text-sm font-bold bg-gradient-to-r from-[#F43F7A] to-[#7C3AED] text-white shadow-sm hover:opacity-90 transition-opacity items-center gap-1.5 whitespace-nowrap"
                     >
                       <ShieldCheck className="w-4 h-4" />
-                      <span>SaaS Süper Admin</span>
+                      <span>{t.admin.superAdmin}</span>
                     </button>
                   )}
                   {userRole === 'owner' && (
@@ -2489,7 +2508,7 @@ const [settings, setSettings] = useState({
                       className="hidden sm:flex px-3 py-2 rounded-full text-xs sm:text-sm font-semibold text-text-secondary dark:text-text-secondary-dark hover:bg-surface dark:hover:bg-surface-dark transition-colors items-center gap-1.5 whitespace-nowrap"
                     >
                       <Settings className="w-4 h-4" />
-                      <span>Kurum & Tema</span>
+                      <span>{t.admin.orgSettings}</span>
                     </button>
                   )}
                   {userRole === 'owner' && (
@@ -2498,19 +2517,19 @@ const [settings, setSettings] = useState({
                       className="hidden sm:flex px-3 py-2 rounded-full text-xs sm:text-sm font-semibold text-text-secondary dark:text-text-secondary-dark hover:bg-surface dark:hover:bg-surface-dark transition-colors items-center gap-1.5 whitespace-nowrap"
                     >
                       <Users className="w-4 h-4" />
-                      <span>Ekip</span>
+                      <span>{t.admin.team}</span>
                     </button>
                   )}
                   <button
                     onClick={() => navigate('/account')}
-                    className="px-2 sm:px-3 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-sm font-semibold text-text-secondary dark:text-text-secondary-dark hover:bg-surface dark:hover:bg-surface-dark transition-colors whitespace-nowrap"
+                    className="hidden sm:inline-flex px-2 sm:px-3 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-sm font-semibold text-text-secondary dark:text-text-secondary-dark hover:bg-surface dark:hover:bg-surface-dark transition-colors whitespace-nowrap"
                   >
-                    Hesabım
+                    {t.admin.account}
                   </button>
                   <button
                     onClick={toggleDarkMode}
                     className="p-1.5 sm:p-2 rounded-full text-text-muted dark:text-text-muted-dark hover:bg-surface dark:hover:bg-surface-dark transition-colors"
-                    aria-label="Tema değiştir"
+                    aria-label="Theme"
                   >
                     {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                   </button>
@@ -2518,7 +2537,7 @@ const [settings, setSettings] = useState({
                     onClick={handleLogout}
                     className="px-2 sm:px-3 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-sm font-semibold text-error-text dark:text-error-text-dark hover:bg-error-bg dark:hover:bg-error-bg-dark transition-colors whitespace-nowrap"
                   >
-                    Çıkış
+                    {t.admin.logout}
                   </button>
                 </div>
               </div>
@@ -2530,14 +2549,14 @@ const [settings, setSettings] = useState({
                 <div className="min-w-0">
                   <div className="flex items-center justify-between gap-2">
                     <h1 className="text-xl font-extrabold text-text-primary dark:text-text-primary-dark tracking-tight">
-                      Yönetim Paneli
+                      {t.admin.panelTitle}
                     </h1>
                     <span className="px-2.5 py-0.5 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-[11px] font-bold text-text-secondary truncate max-w-[140px]">
                       {settings?.default_organisation || 'Kardly.site'}
                     </span>
                   </div>
                   <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
-                    Açmak istediğiniz modüle dokunun; sayfa tam ekran olarak en üstte açılır.
+                    {t.admin.panelSubtitle}
                   </p>
                   {settings?.org_slug && (
                     <div className="mt-2">
@@ -2548,7 +2567,7 @@ const [settings, setSettings] = useState({
                         className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-action/10 text-action text-[11px] font-extrabold hover:bg-action hover:text-white transition-colors max-w-full"
                       >
                         <Globe className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Kurumsal Mini Siteyi Gör (/{settings.org_slug}/kurum)</span>
+                        <span className="truncate">{t.admin.viewMiniSite} (/{settings.org_slug}/kurum)</span>
                         <ExternalLink className="w-3 h-3 shrink-0" />
                       </a>
                     </div>
@@ -2559,13 +2578,13 @@ const [settings, setSettings] = useState({
                 <div className="grid grid-cols-2 gap-2">
                   <div className="p-3 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm">
                     <div className="text-[11px] font-semibold text-text-muted dark:text-text-muted-dark">
-                      {userRole === 'owner' ? 'Toplam Kartvizit' : 'Kartvizitim'}
+                      {userRole === 'owner' ? t.admin.totalCards : t.admin.myCardLabel}
                     </div>
                     <div className="text-xl font-extrabold text-text-primary dark:text-text-primary-dark mt-0.5">{totalCards}</div>
                   </div>
                   {userRole === 'owner' ? (
                     <div className="p-3 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm">
-                      <div className="text-[11px] font-semibold text-text-muted dark:text-text-muted-dark">Ekip Üyesi</div>
+                      <div className="text-[11px] font-semibold text-text-muted dark:text-text-muted-dark">{t.admin.teamMembers}</div>
                       <div className="text-xl font-extrabold text-text-primary dark:text-text-primary-dark mt-0.5">{totalUsers}</div>
                     </div>
                   ) : (
@@ -2574,7 +2593,7 @@ const [settings, setSettings] = useState({
                       onClick={() => { setDashboardTab('leads'); setMobileMenuOpen(false); window.scrollTo(0, 0); }}
                       className="p-3 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm text-left hover:ring-action transition-all"
                     >
-                      <div className="text-[11px] font-semibold text-text-muted dark:text-text-muted-dark">Toplanan Lead</div>
+                      <div className="text-[11px] font-semibold text-text-muted dark:text-text-muted-dark">{t.admin.collectedLeads}</div>
                       <div className="text-xl font-extrabold text-rose-600 dark:text-rose-400 mt-0.5">{totalLeadsCount}</div>
                     </button>
                   )}
@@ -2583,25 +2602,25 @@ const [settings, setSettings] = useState({
                 {/* Mobile Colorful Square App Launcher Grid */}
                 <div className="grid grid-cols-3 gap-2">
                   {[
-                    { id: 'cards', label: 'Kartvizitler', Icon: Users, grad: 'from-rose-500 to-pink-600 shadow-rose-500/25', action: () => { setDashboardTab('cards'); setMobileMenuOpen(false); window.scrollTo(0, 0); } },
-                    { id: 'leads', label: 'Lead Havuzu', Icon: Sparkles, grad: 'from-violet-600 to-indigo-600 shadow-violet-500/25', action: () => { setDashboardTab('leads'); setMobileMenuOpen(false); window.scrollTo(0, 0); } },
-                    { id: 'analytics', label: 'Analitik', Icon: BarChart3, grad: 'from-sky-500 to-blue-600 shadow-sky-500/25', action: () => { setDashboardTab('analytics'); setMobileMenuOpen(false); window.scrollTo(0, 0); } },
+                    { id: 'cards', label: t.admin.tabs.cards, Icon: Users, grad: 'from-rose-500 to-pink-600 shadow-rose-500/25', action: () => { setDashboardTab('cards'); setMobileMenuOpen(false); window.scrollTo(0, 0); } },
+                    { id: 'leads', label: t.admin.tabs.leads, Icon: Sparkles, grad: 'from-violet-600 to-indigo-600 shadow-violet-500/25', action: () => { setDashboardTab('leads'); setMobileMenuOpen(false); window.scrollTo(0, 0); } },
+                    { id: 'analytics', label: t.admin.tabs.analytics, Icon: BarChart3, grad: 'from-sky-500 to-blue-600 shadow-sky-500/25', action: () => { setDashboardTab('analytics'); setMobileMenuOpen(false); window.scrollTo(0, 0); } },
                     ...(userRole === 'owner'
                       ? [
-                          { id: 'branches', label: 'Şubeler', Icon: MapPin, grad: 'from-emerald-500 to-teal-600 shadow-emerald-500/25', action: () => { setDashboardTab('branches'); setMobileMenuOpen(false); window.scrollTo(0, 0); } },
-                          { id: 'bulk', label: 'CSV & QR', Icon: QrCode, grad: 'from-amber-500 to-orange-600 shadow-amber-500/25', action: () => { setDashboardTab('bulk'); setMobileMenuOpen(false); window.scrollTo(0, 0); } },
-                          { id: 'settings', label: 'Kurum & Tema', Icon: Settings, grad: 'from-fuchsia-600 to-purple-700 shadow-fuchsia-500/25', action: () => { navigate('/settings'); window.scrollTo(0, 0); } },
-                          { id: 'users', label: 'Ekip', Icon: Building2, grad: 'from-cyan-500 to-teal-600 shadow-cyan-500/25', action: () => { navigate('/users'); window.scrollTo(0, 0); } },
+                          { id: 'branches', label: t.admin.tabs.branches, Icon: MapPin, grad: 'from-emerald-500 to-teal-600 shadow-emerald-500/25', action: () => { setDashboardTab('branches'); setMobileMenuOpen(false); window.scrollTo(0, 0); } },
+                          { id: 'bulk', label: t.admin.tabs.bulk, Icon: QrCode, grad: 'from-amber-500 to-orange-600 shadow-amber-500/25', action: () => { setDashboardTab('bulk'); setMobileMenuOpen(false); window.scrollTo(0, 0); } },
+                          { id: 'settings', label: t.admin.orgSettings, Icon: Settings, grad: 'from-fuchsia-600 to-purple-700 shadow-fuchsia-500/25', action: () => { navigate('/settings'); window.scrollTo(0, 0); } },
+                          { id: 'users', label: t.admin.team, Icon: Building2, grad: 'from-cyan-500 to-teal-600 shadow-cyan-500/25', action: () => { navigate('/users'); window.scrollTo(0, 0); } },
                         ]
                       : []),
                     ...(isSuperAdmin
                       ? [
-                          { id: 'super-admin', label: 'Süper Admin', Icon: ShieldCheck, grad: 'from-slate-800 to-slate-950 shadow-slate-800/25', action: () => { navigate('/super-admin'); window.scrollTo(0, 0); } },
+                          { id: 'super-admin', label: 'Super Admin', Icon: ShieldCheck, grad: 'from-slate-800 to-slate-950 shadow-slate-800/25', action: () => { navigate('/super-admin'); window.scrollTo(0, 0); } },
                         ]
                       : []),
                     ...(userRole === 'owner'
                       ? [
-                          { id: 'new-card', label: 'Yeni Kart', Icon: Plus, grad: 'from-pink-600 to-rose-700 shadow-pink-500/25', action: () => setCreateCardModal({ isOpen: true, slug: '', userId: currentUserId }) },
+                          { id: 'new-card', label: t.admin.newCardShort, Icon: Plus, grad: 'from-pink-600 to-rose-700 shadow-pink-500/25', action: () => setCreateCardModal({ isOpen: true, slug: '', userId: currentUserId }) },
                         ]
                       : []),
                   ].map(({ id: tileId, label, Icon, grad, action }) => (
@@ -2629,10 +2648,10 @@ const [settings, setSettings] = useState({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs font-extrabold text-text-primary dark:text-text-primary-dark shadow-sm"
                   >
                     <ArrowLeft className="w-3.5 h-3.5 text-action" />
-                    <span>Ana Menü</span>
+                    <span>{t.admin.mainMenu}</span>
                   </button>
                   <span className="text-sm font-extrabold text-text-primary dark:text-text-primary-dark truncate">
-                    {dashboardTab === 'cards' ? 'Kartvizitler' : dashboardTab === 'leads' ? 'Lead Havuzu' : dashboardTab === 'analytics' ? 'Analitik' : dashboardTab === 'branches' ? 'Şubeler' : 'Toplu CSV & QR'}
+                    {t.admin.tabs[dashboardTab] || t.admin.tabs.cards}
                   </span>
                 </div>
                 {dashboardTab === 'cards' && (
@@ -2641,7 +2660,7 @@ const [settings, setSettings] = useState({
                       type="search"
                       value={dashboardSearch}
                       onChange={(e) => setDashboardSearch(e.target.value)}
-                      placeholder="İsim, unvan veya link ara..."
+                      placeholder={t.admin.searchPlaceholder}
                       className="flex-1 min-w-0 px-3.5 py-2 rounded-full bg-card dark:bg-card-dark ring-1 ring-black/[0.08] dark:ring-white/[0.1] text-xs text-text-primary dark:text-text-primary-dark placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-action"
                     />
                     {userRole === 'owner' && (
@@ -2650,7 +2669,7 @@ const [settings, setSettings] = useState({
                         onClick={() => setCreateCardModal({ isOpen: true, slug: '', userId: currentUserId })}
                         className="px-3.5 py-2 rounded-full bg-action text-white font-bold text-xs flex items-center gap-1 shadow-md whitespace-nowrap shrink-0"
                       >
-                        <Plus className="w-3.5 h-3.5" /> Yeni Kart
+                        <Plus className="w-3.5 h-3.5" /> {t.admin.newCardShort}
                       </button>
                     )}
                   </div>
@@ -2661,12 +2680,10 @@ const [settings, setSettings] = useState({
               <div className="hidden sm:flex flex-col md:flex-row md:items-end justify-between gap-4 min-w-0">
                 <div className="min-w-0">
                   <h1 className="text-3xl font-extrabold text-text-primary dark:text-text-primary-dark tracking-tight">
-                    {userRole === 'owner' ? 'Kartvizitler' : 'Kartvizitim & Panel'}
+                    {userRole === 'owner' ? t.admin.cards : t.admin.myCardPanel}
                   </h1>
                   <p className="text-sm text-text-muted dark:text-text-muted-dark mt-1">
-                    {userRole === 'owner'
-                      ? 'Dijital kartvizitlerinizi oluşturun, düzenleyin ve tek tıkla paylaşın.'
-                      : 'Kartvizitinizi düzenleyin, gelen müşteri kayıtlarını (lead) ve etkileşimleri takip edin.'}
+                    {userRole === 'owner' ? t.admin.ownerSubtitle : t.admin.memberSubtitle}
                   </p>
                   {settings?.org_slug && (
                     <div className="mt-2 flex flex-wrap items-center gap-2 max-w-full">
@@ -2677,7 +2694,7 @@ const [settings, setSettings] = useState({
                         className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-action/10 text-action text-xs font-extrabold hover:bg-action hover:text-white transition-colors max-w-full"
                       >
                         <Globe className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Kurumsal Mini Siteyi Gör (/{settings.org_slug}/kurum)</span>
+                        <span className="truncate">{t.admin.viewMiniSite} (/{settings.org_slug}/kurum)</span>
                         <ExternalLink className="w-3 h-3 shrink-0" />
                       </a>
                     </div>
@@ -2689,7 +2706,7 @@ const [settings, setSettings] = useState({
                     type="search"
                     value={dashboardSearch}
                     onChange={(e) => setDashboardSearch(e.target.value)}
-                    placeholder="İsim, unvan veya link ara..."
+                    placeholder={t.admin.searchPlaceholder}
                     className="px-4 py-2.5 rounded-full bg-card dark:bg-card-dark ring-1 ring-black/[0.08] dark:ring-white/[0.1] text-sm text-text-primary dark:text-text-primary-dark placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-action w-64"
                   />
                   {userRole === 'owner' && (
@@ -2697,7 +2714,7 @@ const [settings, setSettings] = useState({
                       onClick={() => setCreateCardModal({ isOpen: true, slug: '', userId: currentUserId })}
                       className="px-5 py-2.5 rounded-full bg-action dark:bg-action-dark text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-action/25 hover:bg-action-hover dark:hover:bg-action-hover-dark transition-all whitespace-nowrap"
                     >
-                      <Plus className="w-4 h-4" /> Yeni Kartvizit
+                      <Plus className="w-4 h-4" /> {t.admin.newCard}
                     </button>
                   )}
                 </div>
@@ -2706,13 +2723,13 @@ const [settings, setSettings] = useState({
               {/* Enterprise Navigation Tabs (Desktop & Tablet) */}
               <div className="hidden sm:flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] overflow-x-auto">
                 {[
-                  { id: 'cards', label: 'Kartvizitler', Icon: Users },
-                  { id: 'leads', label: 'Lead Havuzu', Icon: Sparkles },
-                  { id: 'analytics', label: 'Analitik', Icon: BarChart3 },
+                  { id: 'cards', label: t.admin.tabs.cards, Icon: Users },
+                  { id: 'leads', label: t.admin.tabs.leads, Icon: Sparkles },
+                  { id: 'analytics', label: t.admin.tabs.analytics, Icon: BarChart3 },
                   ...(userRole === 'owner'
                     ? [
-                        { id: 'branches', label: 'Şubeler', Icon: MapPin },
-                        { id: 'bulk', label: 'Toplu CSV & QR', Icon: QrCode },
+                        { id: 'branches', label: t.admin.tabs.branches, Icon: MapPin },
+                        { id: 'bulk', label: t.admin.tabs.bulk, Icon: QrCode },
                       ]
                     : []),
                 ].map(({ id: tabId, label, Icon }) => {
@@ -2753,13 +2770,13 @@ const [settings, setSettings] = useState({
                   <div className="hidden sm:grid sm:grid-cols-3 gap-3">
                     <div className="p-4 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm">
                       <div className="text-xs font-semibold text-text-muted dark:text-text-muted-dark">
-                        {userRole === 'owner' ? 'Toplam Kartvizit' : 'Kartvizitim'}
+                        {userRole === 'owner' ? t.admin.totalCards : t.admin.myCardLabel}
                       </div>
                       <div className="text-2xl font-extrabold text-text-primary dark:text-text-primary-dark mt-1">{totalCards}</div>
                     </div>
                     {userRole === 'owner' ? (
                       <div className="p-4 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm">
-                        <div className="text-xs font-semibold text-text-muted dark:text-text-muted-dark">Ekip Üyesi</div>
+                        <div className="text-xs font-semibold text-text-muted dark:text-text-muted-dark">{t.admin.teamMembers}</div>
                         <div className="text-2xl font-extrabold text-text-primary dark:text-text-primary-dark mt-1">{totalUsers}</div>
                       </div>
                     ) : (
@@ -2768,12 +2785,12 @@ const [settings, setSettings] = useState({
                         onClick={() => setDashboardTab('leads')}
                         className="p-4 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm text-left hover:ring-action transition-all"
                       >
-                        <div className="text-xs font-semibold text-text-muted dark:text-text-muted-dark">Toplanan Lead</div>
+                        <div className="text-xs font-semibold text-text-muted dark:text-text-muted-dark">{t.admin.collectedLeads}</div>
                         <div className="text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-1">{totalLeadsCount}</div>
                       </button>
                     )}
                     <div className="col-span-2 sm:col-span-1 p-4 rounded-2xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm">
-                      <div className="text-xs font-semibold text-text-muted dark:text-text-muted-dark">Aktif Kurum</div>
+                      <div className="text-xs font-semibold text-text-muted dark:text-text-muted-dark">{t.admin.activeOrg}</div>
                       <div className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark mt-1 truncate">
                         {settings?.default_organisation || 'Kardly.site'}
                       </div>
@@ -2889,7 +2906,7 @@ const [settings, setSettings] = useState({
                                 <button
                                   type="button"
                                   onClick={() => handleCopyCardLink(card)}
-                                  title="Kartvizit URL Kopyala"
+                                  title={t.admin.copyUrlTitle}
                                   className="p-1 rounded-md text-text-muted hover:text-action hover:bg-surface dark:hover:bg-surface-dark transition-colors shrink-0"
                                 >
                                   {copiedCardSlug === card.slug ? (
@@ -2901,7 +2918,7 @@ const [settings, setSettings] = useState({
                               </div>
                               {card.shortCode && (
                                 <div className="mt-1 text-[10px] font-mono text-text-muted-subtle dark:text-text-muted-dark">
-                                  Kısa QR link: /{card.shortCode}
+                                  {t.admin.shortQrPrefix}: /{card.shortCode}
                                 </div>
                               )}
                               <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
@@ -2910,7 +2927,7 @@ const [settings, setSettings] = useState({
                                     ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
                                     : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
                                 }`}>
-                                  {card.status === 'suspended' ? 'Askıda / Devredildi' : 'Aktif'}
+                                  {card.status === 'suspended' ? t.admin.suspendedStatus : t.admin.activeStatus}
                                 </span>
                                 {cardBranch && (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
@@ -2919,7 +2936,7 @@ const [settings, setSettings] = useState({
                                 )}
                                 {typeof card.viewsCount === 'number' && (
                                   <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-surface-dark text-text-muted">
-                                    {card.viewsCount} görüntülenme
+                                    {card.viewsCount} {t.admin.viewsSuffix}
                                   </span>
                                 )}
                                 {card.leadsCount > 0 && (
@@ -2928,7 +2945,7 @@ const [settings, setSettings] = useState({
                                     onClick={() => { setDashboardTab('leads'); setMobileMenuOpen(false); }}
                                     className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 hover:opacity-80"
                                   >
-                                    {card.leadsCount} lead
+                                    {card.leadsCount} {t.admin.leadUnit}
                                   </button>
                                 )}
                               </div>
@@ -2951,7 +2968,7 @@ const [settings, setSettings] = useState({
                               <button
                                 type="button"
                                 onClick={(e) => { e.stopPropagation(); handleDelete(card.slug, card.userId); }}
-                                title="Kartviziti Sil"
+                                title={t.admin.deleteTitle}
                                 className="absolute top-0 right-0 p-1.5 text-text-muted-subtle hover:text-error-text hover:bg-error-bg dark:hover:bg-error-bg-dark rounded-full transition-colors"
                               >
                                 <Trash2 className="w-4 h-4" />
@@ -2966,23 +2983,23 @@ const [settings, setSettings] = useState({
                               rel="noreferrer"
                               className="py-2.5 px-2.5 rounded-xl text-xs font-bold bg-surface dark:bg-surface-dark text-text-primary dark:text-text-primary-dark hover:opacity-85 flex items-center justify-center gap-1 transition-all"
                             >
-                              <ExternalLink className="w-3.5 h-3.5" /> Aç
+                              <ExternalLink className="w-3.5 h-3.5" /> {t.admin.open}
                             </a>
                             <button
                               type="button"
                               onClick={() => handleEdit(card.slug, card.userId)}
                               className="py-2.5 px-2.5 rounded-xl text-xs font-bold bg-action dark:bg-action-dark text-white hover:bg-action-hover dark:hover:bg-action-hover-dark flex items-center justify-center gap-1 shadow-sm transition-all"
                             >
-                              <Edit3 className="w-3.5 h-3.5" /> Düzenle
+                              <Edit3 className="w-3.5 h-3.5" /> {t.admin.edit}
                             </button>
                             {userRole === 'owner' && (
                               <button
                                 type="button"
                                 onClick={() => setStatusModalCard(card)}
                                 className="py-2.5 px-2 rounded-xl text-xs font-bold bg-surface dark:bg-surface-dark text-text-secondary dark:text-text-secondary-dark hover:text-action flex items-center justify-center gap-1 transition-all"
-                                title="Kart Durumu & Devir"
+                                title={t.admin.statusBtn}
                               >
-                                <ShieldAlert className="w-3.5 h-3.5" /> Durum
+                                <ShieldAlert className="w-3.5 h-3.5" /> {t.admin.statusBtn}
                               </button>
                             )}
                           </div>
@@ -3002,8 +3019,8 @@ const [settings, setSettings] = useState({
                           {
                             key: 'unassigned',
                             branchId: '',
-                            title: 'Şubeye Atanmamış Kartvizitler',
-                            meta: 'Doğrudan kurum geneline bağlı kartlar',
+                            title: t.admin.unassignedTitle,
+                            meta: t.admin.unassignedSubtitle,
                             cards: searchedCards.filter(c => !c.branchId || !branchMap.has(String(c.branchId))),
                           },
                         ].filter(sec => selectedBranchFilter === 'all' ? (sec.key !== 'unassigned' || sec.cards.length > 0) : sec.key === selectedBranchFilter)
@@ -3022,7 +3039,7 @@ const [settings, setSettings] = useState({
                                   : 'bg-card dark:bg-card-dark border-border dark:border-border-dark text-text-secondary hover:border-action/50'
                               }`}
                             >
-                              Tümü ({searchedCards.length})
+                              {t.admin.allFilter} ({searchedCards.length})
                             </button>
                             {dashboardBranches.map((b) => {
                               const cnt = searchedCards.filter(c => String(c.branchId || '') === String(b.id)).length;
@@ -3051,7 +3068,7 @@ const [settings, setSettings] = useState({
                                     : 'bg-card dark:bg-card-dark border-border dark:border-border-dark text-text-secondary hover:border-action/50'
                                 }`}
                               >
-                                Şubesiz ({searchedCards.filter(c => !c.branchId || !branchMap.has(String(c.branchId))).length})
+                                {t.admin.unassignedTitle} ({searchedCards.filter(c => !c.branchId || !branchMap.has(String(c.branchId))).length})
                               </button>
                             )}
                           </div>
@@ -3071,7 +3088,7 @@ const [settings, setSettings] = useState({
                                         {sec.title}
                                       </h3>
                                       <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-surface-dark text-[11px] font-bold text-text-muted">
-                                        {sec.cards.length} kart
+                                        {sec.cards.length} {t.admin.branchMetaCards}
                                       </span>
                                     </div>
                                     {sec.meta && (
@@ -3085,7 +3102,7 @@ const [settings, setSettings] = useState({
                                     onClick={() => setCreateCardModal({ isOpen: true, slug: '', userId: currentUserId, branchId: sec.branchId })}
                                     className="px-3.5 py-1.5 rounded-full bg-action/10 hover:bg-action text-action hover:text-white text-xs font-extrabold inline-flex items-center gap-1 transition-colors"
                                   >
-                                    <Plus className="w-3.5 h-3.5" /> Bu Şubeye Kart Ekle
+                                    <Plus className="w-3.5 h-3.5" /> {t.admin.addCardToBranch}
                                   </button>
                                 )}
                               </div>
@@ -3473,7 +3490,7 @@ const [settings, setSettings] = useState({
   );
 
   return (
-    <>
+    <LangContext.Provider value={{ lang, setLang: handleChangeLang }}>
       <DemoModeBanner />
       <Routes>
         {/* Admin routes - must come before public routes to prevent matching */}
@@ -3569,13 +3586,13 @@ const [settings, setSettings] = useState({
           >
             <div className={`grid ${userRole === 'owner' ? 'grid-cols-5' : 'grid-cols-4'} gap-1`}>
               {[
-                { id: 'home', label: 'Ana Menü', Icon: LayoutGrid, active: view === 'admin-dashboard' && mobileMenuOpen, onClick: () => { setMobileMenuOpen(true); navigate('/people'); window.scrollTo(0, 0); } },
-                { id: 'cards', label: 'Kartlar', Icon: Users, active: view === 'admin-dashboard' && !mobileMenuOpen && dashboardTab === 'cards', onClick: () => { setDashboardTab('cards'); setMobileMenuOpen(false); navigate('/people'); window.scrollTo(0, 0); } },
+                { id: 'home', label: t.admin.mainMenu, Icon: LayoutGrid, active: view === 'admin-dashboard' && mobileMenuOpen, onClick: () => { setMobileMenuOpen(true); navigate('/people'); window.scrollTo(0, 0); } },
+                { id: 'cards', label: t.admin.tabs.cards, Icon: Users, active: view === 'admin-dashboard' && !mobileMenuOpen && dashboardTab === 'cards', onClick: () => { setDashboardTab('cards'); setMobileMenuOpen(false); navigate('/people'); window.scrollTo(0, 0); } },
                 { id: 'leads', label: 'Lead', Icon: Sparkles, active: view === 'admin-dashboard' && !mobileMenuOpen && dashboardTab === 'leads', onClick: () => { setDashboardTab('leads'); setMobileMenuOpen(false); navigate('/people'); window.scrollTo(0, 0); } },
                 ...(userRole === 'owner'
-                  ? [{ id: 'settings', label: 'Ayarlar', Icon: Settings, active: view === 'admin-settings', onClick: () => { navigate('/settings'); window.scrollTo(0, 0); } }]
+                  ? [{ id: 'settings', label: t.settings.saveMobile === 'Save' ? 'Settings' : (lang === 'de' ? 'Einstellungen' : 'Ayarlar'), Icon: Settings, active: view === 'admin-settings', onClick: () => { navigate('/settings'); window.scrollTo(0, 0); } }]
                   : []),
-                { id: 'account', label: 'Hesabım', Icon: User, active: view === 'account-settings', onClick: () => { navigate('/account'); window.scrollTo(0, 0); } },
+                { id: 'account', label: t.admin.account, Icon: User, active: view === 'account-settings', onClick: () => { navigate('/account'); window.scrollTo(0, 0); } },
               ].map(({ id: navId, label, Icon, active, onClick }) => (
                 <button
                   key={navId}
@@ -3600,7 +3617,7 @@ const [settings, setSettings] = useState({
         clearDeferredPrompt={() => setGlobalDeferredPrompt(null)}
         isPwaInstalled={globalIsPwaInstalled}
       />
-    </>
+    </LangContext.Provider>
   );
 }
 
@@ -3723,6 +3740,8 @@ function PublicCardRoute({ view, isPublicLoading, error, data, settings, customO
 }
 
 function CardDisplay({ data, settings, darkMode, toggleDarkMode, showAlert, isPublicView = false, publicSlug = '', globalDeferredPrompt = null, clearGlobalDeferredPrompt = null, onGlobalPwaInstalled = null }) {
+  const { lang } = useLang();
+  const tPub = TRANSLATIONS[lang]?.publicCard || TRANSLATIONS.tr.publicCard;
   const { personal = {}, contact = {}, social = {}, images = {}, theme = { color: 'indigo' }, links = [], privacy = {}, sendDetails = {} } = data;
   const themeColor = settings?.theme_colors?.find(c => c.name === theme.color);
   const [showQR, setShowQR] = useState(false);
@@ -4540,7 +4559,7 @@ END:VCARD`;
                   <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
                     <Save className="w-4 h-4" />
                   </span>
-                  <span className="leading-tight text-center">Rehbere Ekle</span>
+                  <span className="leading-tight text-center">{tPub.saveContact}</span>
                 </button>
               );
             }
@@ -4558,7 +4577,7 @@ END:VCARD`;
                   onClick={() => setContactRevealed(true)}
                   className="col-span-3 flex items-center justify-center gap-2 py-3.5 rounded-2xl font-bold text-sm bg-surface/90 dark:bg-white/[0.06] text-text-primary dark:text-text-primary-dark ring-1 ring-black/[0.06] dark:ring-white/[0.1] shadow-sm hover:shadow-md transition-all"
                 >
-                  <Eye className="w-4 h-4" style={{ color: cardAccent }} /> İletişim Bilgilerini Göster
+                  <Eye className="w-4 h-4" style={{ color: cardAccent }} /> {tPub.showContact}
                 </button>
               );
             }
@@ -4581,7 +4600,7 @@ END:VCARD`;
                     <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
                       <MessageCircle className="w-4 h-4" />
                     </span>
-                    <span className="leading-tight text-center">WhatsApp</span>
+                    <span className="leading-tight text-center">{tPub.whatsapp}</span>
                   </a>
                 )}
                 {hasPhone && (
@@ -4601,7 +4620,7 @@ END:VCARD`;
                     <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
                       <Phone className="w-4 h-4" />
                     </span>
-                    <span className="leading-tight text-center">Ara</span>
+                    <span className="leading-tight text-center">{tPub.call}</span>
                   </a>
                 )}
                 {hasEmail && (
@@ -4621,7 +4640,7 @@ END:VCARD`;
                     <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
                       <Mail className="w-4 h-4" />
                     </span>
-                    <span className="leading-tight text-center">E-Posta</span>
+                    <span className="leading-tight text-center">{tPub.email}</span>
                   </a>
                 )}
                 <button
@@ -4632,7 +4651,7 @@ END:VCARD`;
                   <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
                     <QrCode className="w-4 h-4" />
                   </span>
-                  <span className="leading-tight text-center">QR Kodu</span>
+                  <span className="leading-tight text-center">{tPub.qrCode}</span>
                 </button>
                 {showSendDetailsBlock && (
                   <button
@@ -4643,7 +4662,7 @@ END:VCARD`;
                     <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
                       <Sparkles className="w-4 h-4" />
                     </span>
-                    <span className="leading-tight text-center">Bilgi Bırak</span>
+                    <span className="leading-tight text-center">{tPub.leaveInfo}</span>
                   </button>
                 )}
               </>
@@ -4660,7 +4679,7 @@ END:VCARD`;
               className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-bold text-xs bg-[#111633] dark:bg-white text-white dark:text-[#111633] shadow-md hover:opacity-95 hover:-translate-y-0.5 active:scale-[0.98] transition-all"
             >
               <MessageCircle className="w-4 h-4" />
-              <span>{showSendOptions ? 'Seçenekleri Gizle' : 'Bilgilerini Gönder'}</span>
+              <span>{tPub.sendDetails}</span>
             </button>
 
             {showSendOptions && (
@@ -4827,6 +4846,8 @@ function SortableLinkItem({ link, children }) {
 }
 
 function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, settings, csrfToken, apiCall, userRole, cardList = [], showAlert, darkMode, toggleDarkMode, isSaving, isSuccess, onLogout, onAccount }) {
+  const { lang, setLang } = useLang();
+  const tEd = TRANSLATIONS[lang]?.editor || TRANSLATIONS.tr.editor;
   const [activeTab, setActiveTab] = useState('details');
   const [isUploading, setIsUploading] = useState(false);
   const [orgBranches, setOrgBranches] = useState([]);
@@ -4965,12 +4986,13 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
              </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            <LanguageSwitcher lang={lang} onChangeLang={setLang} className="hidden sm:inline-flex scale-90 origin-right" />
             {onAccount && (
               <button
                 onClick={onAccount}
                 className="px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-medium text-text-muted dark:text-text-muted-dark bg-card dark:bg-card-dark border border-border dark:border-border-dark hover:bg-surface dark:hover:bg-surface-dark transition-colors whitespace-nowrap"
               >
-                Hesabım
+                {tEd.account}
               </button>
             )}
             {onLogout && (
@@ -4978,7 +5000,7 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
                 onClick={onLogout}
                 className="px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-medium text-text-muted dark:text-text-muted-dark bg-card dark:bg-card-dark border border-border dark:border-border-dark hover:bg-surface dark:hover:bg-surface-dark transition-colors whitespace-nowrap"
               >
-                Çıkış
+                {tEd.logout}
               </button>
             )}
             <button
@@ -4993,7 +5015,7 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
               ) : (
                 <Save className="w-4 h-4" />
               )}
-              {isSaving ? 'Kaydediliyor...' : isSuccess ? 'Kaydedildi!' : 'Kaydet'}
+              {isSaving ? tEd.saving : isSuccess ? tEd.saved : tEd.save}
             </button>
           </div>
         </div>
@@ -5001,13 +5023,13 @@ function EditorView({ data, setData, onBack, onOpenPanelTab, onSave, slug, setti
         <div className="flex-1 p-4 sm:p-6 space-y-6 sm:space-y-8 min-w-0">
             <div className="flex flex-wrap gap-1.5 p-1.5 bg-surface dark:bg-surface-dark rounded-input mb-6">
               {[
-                {id:'details',label:'Bilgiler'},
-                {id:'business',label:'İş & İmza'},
-                {id:'links',label:'Linkler'},
-                {id:'images',label:'Görseller'},
-                {id:'sharing',label:'Paylaşım'},
-                {id:'privacy',label:'Gizlilik'},
-                {id:'leads',label:'Leadlerim', badge: matchingCardLeadsCount}
+                {id:'details',label:tEd.tabs.details},
+                {id:'business',label:tEd.tabs.business},
+                {id:'links',label:tEd.tabs.links},
+                {id:'images',label:tEd.tabs.images},
+                {id:'sharing',label:tEd.tabs.sharing},
+                {id:'privacy',label:tEd.tabs.privacy},
+                {id:'leads',label:tEd.tabs.leads, badge: matchingCardLeadsCount}
               ].map(({id: tab, label, badge}) => (
                 <button
                   key={tab}
@@ -7044,6 +7066,8 @@ function AccountSettingsView({ apiCall, csrfReady, csrfStatus, onRetryCsrf, onBa
 }
 
 function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings, apiCall, csrfToken, showAlert, showConfirm }) {
+  const { lang, setLang } = useLang();
+  const tSet = TRANSLATIONS[lang]?.settings || TRANSLATIONS.tr.settings;
   const qs = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const initialCheckoutPlan = qs.get('checkout') || null;
   const initialCheckoutCycle = qs.get('cycle') === 'yearly' ? 'yearly' : 'monthly';
@@ -7460,39 +7484,42 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
               </button>
               <div className="min-w-0 flex-1">
                 <h1 className="text-base sm:text-xl font-extrabold text-text-primary dark:text-text-primary-dark truncate">
-                  Kurum &amp; Tema Ayarları
+                  {tSet.title}
                 </h1>
                 <p className="hidden sm:block text-xs text-text-muted dark:text-text-muted-dark truncate">
-                  Kurumsal kimlik, ekip izinleri, CRM bağlantıları ve abonelik kotanızı yönetin
+                  {tSet.subtitle}
                 </p>
               </div>
             </div>
 
-            <button
-              onClick={handleSave}
-              disabled={isSaving}
-              className="px-3.5 sm:px-5 py-2 sm:py-2.5 bg-action dark:bg-action-dark text-white rounded-full text-xs sm:text-sm font-bold flex items-center gap-1.5 hover:bg-action-hover shadow-md transition-all disabled:opacity-50 shrink-0"
-            >
-              {isSaving ? (
-                <RefreshCw className="w-4 h-4 animate-spin" />
-              ) : isSuccess ? (
-                <Check className="w-4 h-4 text-white" />
-              ) : (
-                <Save className="w-4 h-4" />
-              )}
-              <span className="sm:hidden">{isSaving ? 'Kaydediliyor...' : isSuccess ? 'Tamam!' : 'Kaydet'}</span>
-              <span className="hidden sm:inline">{isSaving ? 'Kaydediliyor...' : isSuccess ? 'Kaydedildi!' : 'Ayarları Kaydet'}</span>
-            </button>
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <LanguageSwitcher lang={lang} onChangeLang={setLang} className="scale-90 sm:scale-100 origin-right" />
+              <button
+                onClick={handleSave}
+                disabled={isSaving}
+                className="px-3.5 sm:px-5 py-2 sm:py-2.5 bg-action dark:bg-action-dark text-white rounded-full text-xs sm:text-sm font-bold flex items-center gap-1.5 hover:bg-action-hover shadow-md transition-all disabled:opacity-50 shrink-0"
+              >
+                {isSaving ? (
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                ) : isSuccess ? (
+                  <Check className="w-4 h-4 text-white" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                <span className="sm:hidden">{isSaving ? tSet.saving : isSuccess ? tSet.savedMobile : tSet.saveMobile}</span>
+                <span className="hidden sm:inline">{isSaving ? tSet.saving : isSuccess ? tSet.saved : tSet.saveBtn}</span>
+              </button>
+            </div>
           </div>
 
           {/* Mobile App Colorful Grid Tabs (< 640px) — zero clipping, all 5 tabs visible */}
           <nav className="grid grid-cols-3 gap-1.5 sm:hidden">
             {[
-              { id: 'brand', label: 'Marka', icon: Building2, grad: 'from-rose-500 to-pink-600' },
-              { id: 'minisite', label: 'Mini Site', icon: Globe, grad: 'from-violet-600 to-indigo-600' },
-              { id: 'permissions', label: 'Yetkiler', icon: ShieldCheck, grad: 'from-sky-500 to-blue-600' },
-              { id: 'integrations', label: 'CRM', icon: Sparkles, grad: 'from-emerald-500 to-teal-600' },
-              { id: 'billing', label: 'Abonelik', icon: CreditCard, grad: 'from-amber-500 to-orange-600' },
+              { id: 'brand', label: tSet.tabs.brandShort, icon: Building2, grad: 'from-rose-500 to-pink-600' },
+              { id: 'minisite', label: tSet.tabs.minisiteShort, icon: Globe, grad: 'from-violet-600 to-indigo-600' },
+              { id: 'permissions', label: tSet.tabs.permissionsShort, icon: ShieldCheck, grad: 'from-sky-500 to-blue-600' },
+              { id: 'integrations', label: tSet.tabs.integrationsShort, icon: Sparkles, grad: 'from-emerald-500 to-teal-600' },
+              { id: 'billing', label: tSet.tabs.billingShort, icon: CreditCard, grad: 'from-amber-500 to-orange-600' },
             ].map((tabItem) => {
               const Icon = tabItem.icon;
               const active = settingsTab === tabItem.id;
@@ -7517,11 +7544,11 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
           {/* Desktop Navigation Pills */}
           <nav className="hidden sm:flex items-center gap-2 overflow-x-auto scrollbar-hide pb-0.5">
             {[
-              { id: 'brand', label: 'Marka & Tasarım', icon: Building2 },
-              { id: 'minisite', label: 'Kurumsal Mini Site', icon: Globe },
-              { id: 'permissions', label: 'Yetkiler & Ekip Dizini', icon: ShieldCheck },
-              { id: 'integrations', label: 'CRM & Bildirimler', icon: Sparkles },
-              { id: 'billing', label: 'Abonelik & Kota', icon: CreditCard },
+              { id: 'brand', label: tSet.tabs.brand, icon: Building2 },
+              { id: 'minisite', label: tSet.tabs.minisite, icon: Globe },
+              { id: 'permissions', label: tSet.tabs.permissions, icon: ShieldCheck },
+              { id: 'integrations', label: tSet.tabs.integrations, icon: Sparkles },
+              { id: 'billing', label: tSet.tabs.billing, icon: CreditCard },
             ].map((tabItem) => {
               const Icon = tabItem.icon;
               const active = settingsTab === tabItem.id;

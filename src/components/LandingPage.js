@@ -91,6 +91,7 @@ const TEMPLATE_META = {
 };
 
 export function LanguageSwitcher({ lang, onChangeLang, className = '' }) {
+  const uid = React.useId();
   return (
     <div
       className={`relative inline-flex items-center p-1 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark ${className}`}
@@ -113,7 +114,7 @@ export function LanguageSwitcher({ lang, onChangeLang, className = '' }) {
           >
             {active && (
               <motion.span
-                layoutId="lang-pill"
+                layoutId={`lang-pill-${uid}`}
                 transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                 className="absolute inset-0 rounded-full bg-[#F43F7A] -z-10 shadow-sm"
               />

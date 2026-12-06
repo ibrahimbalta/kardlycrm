@@ -8,6 +8,7 @@ import {
   Globe, Share2, FileText, ChevronDown, ChevronUp, Zap, Briefcase, Image as ImageIcon, Lock, Key, Copy, Store
 } from 'lucide-react';
 import { LOCAL_PLATFORMS } from './TurkeyBusinessModules';
+import { TRANSLATIONS, useLang } from '../i18n';
 
 /* ==========================================================================
    1. VISITOR LEAD CAPTURE MODAL (Public Card -> POST /api/leads)
@@ -2262,6 +2263,8 @@ export function AdminEnterpriseHub({
    5. PUBLIC CORPORATE TEAM DIRECTORY (/{orgSlug}/ekip)
    ========================================================================== */
 export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false }) {
+  const { lang } = useLang();
+  const tPub = TRANSLATIONS[lang]?.publicCard || TRANSLATIONS.tr.publicCard;
   const [directory, setDirectory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -2406,7 +2409,7 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
                 </div>
                 <div className="pt-1 pb-1 min-w-0">
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 text-[10px] font-extrabold mb-1">
-                    <ShieldCheck className="w-3 h-3" /> Kurumsal Vitrin
+                    <ShieldCheck className="w-3 h-3" /> {tPub.corporateShowcase}
                   </div>
                   <h1 className="text-2xl sm:text-3xl font-black text-text-primary dark:text-text-primary-dark tracking-tight">
                     {directory.orgName}
@@ -2554,7 +2557,7 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
           <section className="bg-card dark:bg-card-dark rounded-3xl border border-border dark:border-border-dark p-5 sm:p-6 shadow-sm space-y-3">
             <h2 className="text-base font-extrabold text-text-primary dark:text-text-primary-dark px-1 flex items-center gap-2">
               <Store className="w-4 h-4 text-action" />
-              <span>Resmi Mağazalarımız &amp; Pazaryerleri</span>
+              <span>{tPub.officialStores}</span>
             </h2>
             <div className="flex flex-wrap gap-2">
               {LOCAL_PLATFORMS.filter((p) => mini.localPlatforms?.[p.key]).map((p) => (
@@ -2579,7 +2582,7 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
         {Array.isArray(mini.services) && mini.services.length > 0 && (
           <section className="space-y-3">
             <h2 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark px-1">
-              Hizmetler &amp; Çözümlerimiz
+              {tPub.ourServices}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {mini.services.map((svc, idx) => (
@@ -2635,15 +2638,14 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
             <div>
               <h2 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark">
-                Ekibimiz ({filteredMembers.length})
+                {tPub.ourTeam} ({filteredMembers.length})
               </h2>
-              <p className="text-xs text-text-muted">Doğrudan iletişim kurmak istediğiniz ekip temsilcisini seçin.</p>
             </div>
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="İsim, unvan veya şehir ara..."
+              placeholder={tPub.searchTeamPlaceholder}
               className="px-4 py-2.5 rounded-full bg-card dark:bg-card-dark border border-border dark:border-border-dark text-sm sm:w-64"
             />
           </div>
@@ -2657,7 +2659,7 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
                   branchFilter === 'all' ? 'bg-action text-white' : 'bg-card dark:bg-card-dark text-text-secondary dark:text-text-secondary-dark'
                 }`}
               >
-                Tüm Şubeler ({directory.members.length})
+                {tPub.allBranches} ({directory.members.length})
               </button>
               {directory.branches.map((b) => (
                 <button

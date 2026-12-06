@@ -5,6 +5,7 @@ import {
   Sparkles, ShieldCheck, Camera
 } from 'lucide-react';
 import { TurkeyBusinessCardBlocks, mergeCardBusinessData } from './TurkeyBusinessModules';
+import { TRANSLATIONS, useLang } from '../i18n';
 
 export const CARD_STYLES = [
   {
@@ -138,6 +139,8 @@ export function RichCardLayout({
   onOpenScanner,
   onTrackEvent,
 }) {
+  const { lang } = useLang();
+  const tPub = TRANSLATIONS[lang]?.publicCard || TRANSLATIONS.tr.publicCard;
   const { personal = {}, contact = {}, images = {}, links = [], privacy = {} } = data || {};
   const [inlineQrUrl, setInlineQrUrl] = useState('');
 
@@ -391,7 +394,7 @@ export function RichCardLayout({
             className="w-full mb-5 py-3.5 rounded-2xl font-bold text-sm text-white flex items-center justify-center gap-2 shadow-lg transition-all hover:-translate-y-0.5"
             style={{ background: isVip ? 'linear-gradient(135deg, #D97706, #F59E0B)' : cardGradient }}
           >
-            <Eye className="w-4 h-4" /> İletişim Bilgilerini Göster
+            <Eye className="w-4 h-4" /> {tPub.showContact}
           </button>
         ) : (
           <div className="mb-6">
@@ -408,7 +411,7 @@ export function RichCardLayout({
                 <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
                   <Save className="w-4 h-4" />
                 </span>
-                <span className="leading-tight text-center">Rehbere Ekle</span>
+                <span className="leading-tight text-center">{tPub.saveContact}</span>
               </button>
 
               {whatsappLink && (
@@ -422,7 +425,7 @@ export function RichCardLayout({
                   <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
                     <MessageCircle className="w-4 h-4" />
                   </span>
-                  <span className="leading-tight text-center">WhatsApp</span>
+                  <span className="leading-tight text-center">{tPub.whatsapp}</span>
                 </a>
               )}
 
@@ -435,7 +438,7 @@ export function RichCardLayout({
                   <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
                     <Phone className="w-4 h-4" />
                   </span>
-                  <span className="leading-tight text-center">Ara</span>
+                  <span className="leading-tight text-center">{tPub.call}</span>
                 </a>
               )}
 
@@ -448,7 +451,7 @@ export function RichCardLayout({
                   <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
                     <Mail className="w-4 h-4" />
                   </span>
-                  <span className="leading-tight text-center">E-Posta</span>
+                  <span className="leading-tight text-center">{tPub.email}</span>
                 </a>
               )}
 
@@ -460,7 +463,7 @@ export function RichCardLayout({
                 <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
                   <QrCode className="w-4 h-4" />
                 </span>
-                <span className="leading-tight text-center">QR Kodu</span>
+                <span className="leading-tight text-center">{tPub.qrCode}</span>
               </button>
 
               {showSendDetailsBlock && onOpenLeadForm && (
@@ -472,7 +475,7 @@ export function RichCardLayout({
                   <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
                     <Sparkles className="w-4 h-4" />
                   </span>
-                  <span className="leading-tight text-center">Bilgi Bırak</span>
+                  <span className="leading-tight text-center">{tPub.leaveInfo}</span>
                 </button>
               )}
             </div>
@@ -517,8 +520,8 @@ export function RichCardLayout({
                 );
               }) : (
                 <div className={`flex-1 rounded-2xl p-4 flex flex-col justify-center text-center ${surfaceTile}`}>
-                  <div className="text-xs font-bold">Hızlı Paylaşım</div>
-                  <p className={`text-[11px] mt-1 ${mutedText}`}>Linkler sekmesinden bağlantılarınızı ekleyebilirsiniz.</p>
+                  <div className="text-xs font-bold">{tPub.quickShare}</div>
+                  <p className={`text-[11px] mt-1 ${mutedText}`}>{tPub.quickShareHint}</p>
                 </div>
               )}
             </div>
@@ -530,13 +533,13 @@ export function RichCardLayout({
               className={`col-span-5 rounded-2xl p-3 flex flex-col items-center justify-center text-center gap-2 transition-all hover:-translate-y-0.5 ${surfaceTile}`}
             >
               {inlineQrUrl ? (
-                <img src={inlineQrUrl} alt="QR Kod" className="w-24 h-24 rounded-xl bg-white p-1.5 shadow-sm" />
+                <img src={inlineQrUrl} alt="QR" className="w-24 h-24 rounded-xl bg-white p-1.5 shadow-sm" />
               ) : (
                 <QrCode className="w-16 h-16 opacity-70" />
               )}
               <div>
-                <div className="text-[11px] font-extrabold leading-tight">QR Kodu Tara</div>
-                <div className={`text-[9px] mt-0.5 ${mutedText}`}>Telefonuna Kaydet</div>
+                <div className="text-[11px] font-extrabold leading-tight">{tPub.scanQr}</div>
+                <div className={`text-[9px] mt-0.5 ${mutedText}`}>{tPub.savePhone}</div>
               </div>
             </button>
           </div>
@@ -570,7 +573,7 @@ export function RichCardLayout({
                         <span className="truncate">{sanitizeText(link.title || '')}</span>
                         {link._isCorporate && (
                           <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-surface dark:bg-white/10 text-text-muted shrink-0">
-                            Kurum
+                            {tPub.corpBadge}
                           </span>
                         )}
                       </div>
@@ -595,7 +598,7 @@ export function RichCardLayout({
               }`}
             >
               <MessageCircle className="w-4 h-4" />
-              <span>{showSendOptions ? 'Seçenekleri Gizle' : 'Bilgilerini Gönder'}</span>
+              <span>{tPub.sendDetails}</span>
             </button>
             {showSendOptions && (
               <div className={`mt-2 space-y-2 rounded-2xl p-3 ${surfaceTile}`}>
@@ -606,7 +609,7 @@ export function RichCardLayout({
                     className="w-full py-2.5 rounded-xl font-bold text-xs text-white flex items-center justify-center gap-2 shadow-sm"
                     style={{ background: cardGradient }}
                   >
-                    <Sparkles className="w-4 h-4" /> İletişim Formunu Doldur (Firmaya Kaydet)
+                    <Sparkles className="w-4 h-4" /> {tPub.sendForm}
                   </button>
                 )}
                 {showWhatsappOption && (
@@ -617,7 +620,7 @@ export function RichCardLayout({
                     onClick={() => onTrackEvent && onTrackEvent('whatsapp')}
                     className="w-full py-2.5 rounded-xl bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2"
                   >
-                    <MessageCircle className="w-4 h-4" /> WhatsApp ile Numaranı Gönder
+                    <MessageCircle className="w-4 h-4" /> {tPub.viaWhatsapp}
                   </a>
                 )}
                 {showEmailSendOption && (
@@ -626,7 +629,7 @@ export function RichCardLayout({
                     onClick={() => onTrackEvent && onTrackEvent('email')}
                     className={`w-full py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 ${surfaceTile}`}
                   >
-                    <Mail className="w-4 h-4" /> E-posta ile Bilgilerini Gönder
+                    <Mail className="w-4 h-4" /> {tPub.viaEmail}
                   </a>
                 )}
                 {showDropCallOption && (
@@ -635,7 +638,7 @@ export function RichCardLayout({
                     onClick={() => onTrackEvent && onTrackEvent('call')}
                     className={`w-full py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 ${surfaceTile}`}
                   >
-                    <Phone className="w-4 h-4" /> Çağrı Bırak
+                    <Phone className="w-4 h-4" /> {tPub.dropCall}
                   </a>
                 )}
               </div>

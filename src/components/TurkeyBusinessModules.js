@@ -3,6 +3,7 @@ import {
   Copy, Check, MapPin, Navigation, ExternalLink, Mail, Code,
   Calendar, FileText, Video, Star, Download, Monitor
 } from 'lucide-react';
+import { TRANSLATIONS, useLang } from '../i18n';
 
 export const LOCAL_PLATFORMS = [
   { key: 'trendyol', name: 'Trendyol', short: 'TY', bg: '#F27A1A', fg: '#FFFFFF', placeholder: 'https://www.trendyol.com/magaza/...' },
@@ -100,6 +101,8 @@ export function mergeCardBusinessData(data, settings) {
    1. PUBLIC CARD BLOCKS (Randevu, Katalog/Video, Yorum, Mağaza & Konum)
    ========================================================================== */
 export function TurkeyBusinessCardBlocks({ data, accentColor = '#F43F7A', onTrackEvent }) {
+  const { lang } = useLang();
+  const tPub = TRANSLATIONS[lang]?.publicCard || TRANSLATIONS.tr.publicCard;
   const navigation = data?.navigation || {};
   const localPlatforms = data?.localPlatforms || {};
   const booking = data?.booking || {};
@@ -135,10 +138,10 @@ export function TurkeyBusinessCardBlocks({ data, accentColor = '#F43F7A', onTrac
           </span>
           <div className="flex-1 min-w-0">
             <div className="text-sm font-extrabold text-text-primary dark:text-text-primary-dark truncate">
-              {booking.label || 'Toplantı / Randevu Planla'}
+              {booking.label || tPub.bookingDefault}
             </div>
             <div className="text-[11px] text-text-muted dark:text-text-muted-dark truncate">
-              Takvim üzerinden uygun saati seçin
+              {tPub.bookingHint}
             </div>
           </div>
           <ExternalLink className="w-4 h-4 text-text-muted opacity-50 group-hover:opacity-100 shrink-0" />
@@ -161,9 +164,9 @@ export function TurkeyBusinessCardBlocks({ data, accentColor = '#F43F7A', onTrac
               </span>
               <div className="flex-1 min-w-0">
                 <div className="text-xs font-extrabold text-text-primary dark:text-text-primary-dark truncate">
-                  {media.pdfTitle || 'Ürün Kataloğu / Broşür (PDF)'}
+                  {media.pdfTitle || tPub.pdfDefault}
                 </div>
-                <div className="text-[10px] text-text-muted dark:text-text-muted-dark">Görüntüle veya İndir</div>
+                <div className="text-[10px] text-text-muted dark:text-text-muted-dark">{tPub.pdfHint}</div>
               </div>
               <Download className="w-4 h-4 text-text-muted opacity-60 group-hover:opacity-100 shrink-0" />
             </a>
@@ -181,9 +184,9 @@ export function TurkeyBusinessCardBlocks({ data, accentColor = '#F43F7A', onTrac
               </span>
               <div className="flex-1 min-w-0">
                 <div className="text-xs font-extrabold text-text-primary dark:text-text-primary-dark truncate">
-                  {media.videoTitle || 'Şirket Tanıtım Videosunu İzle'}
+                  {media.videoTitle || tPub.videoDefault}
                 </div>
-                <div className="text-[10px] text-text-muted dark:text-text-muted-dark">Video bağlantısını aç</div>
+                <div className="text-[10px] text-text-muted dark:text-text-muted-dark">{tPub.videoHint}</div>
               </div>
               <ExternalLink className="w-4 h-4 text-text-muted opacity-60 group-hover:opacity-100 shrink-0" />
             </a>
@@ -205,10 +208,10 @@ export function TurkeyBusinessCardBlocks({ data, accentColor = '#F43F7A', onTrac
           </span>
           <div className="flex-1 min-w-0">
             <div className="text-xs font-extrabold text-text-primary dark:text-text-primary-dark truncate">
-              {review.label || 'Bizi Google’da Değerlendirin'}
+              {review.label || tPub.reviewDefault}
             </div>
             <div className="text-[10px] text-amber-700 dark:text-amber-300 font-semibold">
-              ★★★★★ Memnuniyetinizi paylaşın
+              ★★★★★ {tPub.reviewHint}
             </div>
           </div>
           <ExternalLink className="w-4 h-4 text-amber-600 opacity-70 group-hover:opacity-100 shrink-0" />
@@ -218,7 +221,7 @@ export function TurkeyBusinessCardBlocks({ data, accentColor = '#F43F7A', onTrac
       {activePlatforms.length > 0 && (
         <div className="space-y-2.5">
           <div className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-text-muted dark:text-text-muted-dark px-1">
-            Mağaza & Platformlar
+            {tPub.storesTitle}
           </div>
           <div className="grid grid-cols-2 gap-2.5">
             {activePlatforms.map((p) => (
@@ -257,7 +260,7 @@ export function TurkeyBusinessCardBlocks({ data, accentColor = '#F43F7A', onTrac
             </span>
             <div className="min-w-0">
               <div className="text-sm font-extrabold text-text-primary dark:text-text-primary-dark">
-                {navigation.label || 'Konum & Yol Tarifi'}
+                {navigation.label || tPub.locationTitle}
               </div>
               {navigation.address && (
                 <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5 leading-relaxed">
