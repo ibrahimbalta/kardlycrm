@@ -21,7 +21,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { arrayMove } from '@dnd-kit/sortable';
 import LandingPage, { LanguageSwitcher } from './components/LandingPage';
 import HowItWorksPage from './components/HowItWorksPage';
-import { TurkeyBusinessCardBlocks, TurkeyBusinessEditor } from './components/TurkeyBusinessModules';
+import { TurkeyBusinessCardBlocks, TurkeyBusinessEditor, LOCAL_PLATFORMS, mergeCardBusinessData } from './components/TurkeyBusinessModules';
 import { CardStyleSelector, RichCardLayout } from './components/CardTemplates';
 import { LeadCaptureModal, SuspendedCardView, QuickStatusModal, AdminEnterpriseHub, TeamDirectoryView, CardScannerLeadModal, CreateCardWizardModal, CardAssignModal } from './components/EnterpriseModules';
 import { SubscriptionSettingsSection } from './components/SubscriptionModals';
@@ -4349,20 +4349,7 @@ END:VCARD`;
     ...links,
     ...classicMandatoryLinks.filter((m) => m.url && !links.some((l) => l.url === m.url)).map((m, i) => ({ ...m, id: m.id || `org-${i}`, _isCorporate: true }))
   ];
-  const classicMergedData = data?._branch
-    ? {
-        ...data,
-        navigation: data.navigation?.enabled ? data.navigation : {
-          enabled: Boolean(data._branch.address || data._branch.googleMapsUrl || (data._branch.lat && data._branch.lng)),
-          label: data._branch.name || 'Şube Konumu',
-          address: data._branch.address || '',
-          googleMapsUrl: data._branch.googleMapsUrl || '',
-          lat: data._branch.lat || '',
-          lng: data._branch.lng || '',
-        },
-        localPlatforms: { ...(data._branch.localPlatforms || {}), ...(data.localPlatforms || {}) },
-      }
-    : data;
+  const classicMergedData = mergeCardBusinessData(data, settings);
 
   return (
     <div className="flex flex-col h-full bg-card dark:bg-card-dark">
@@ -7098,6 +7085,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
     company_logo_url: settings.company_logo_url || '',
     default_cover_url: settings.default_cover_url || '',
     mandatory_links: Array.isArray(settings.mandatory_links) ? settings.mandatory_links : [],
+    local_platforms: settings.local_platforms && typeof settings.local_platforms === 'object' ? settings.local_platforms : {},
     lead_webhook_url: settings.lead_webhook_url || '',
     notify_leads_email: settings.notify_leads_email !== false,
     kvkk_enabled: settings.kvkk_enabled !== false,
@@ -7148,6 +7136,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
       company_logo_url: settings.company_logo_url || '',
       default_cover_url: settings.default_cover_url || '',
       mandatory_links: Array.isArray(settings.mandatory_links) ? settings.mandatory_links : [],
+      local_platforms: settings.local_platforms && typeof settings.local_platforms === 'object' ? settings.local_platforms : {},
       lead_webhook_url: settings.lead_webhook_url || '',
       notify_leads_email: settings.notify_leads_email !== false,
       kvkk_enabled: settings.kvkk_enabled !== false,
@@ -7214,6 +7203,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
           company_logo_url: localSettings.company_logo_url || '',
           default_cover_url: localSettings.default_cover_url || '',
           mandatory_links: Array.isArray(localSettings.mandatory_links) ? localSettings.mandatory_links : [],
+          local_platforms: localSettings.local_platforms && typeof localSettings.local_platforms === 'object' ? localSettings.local_platforms : {},
           lead_webhook_url: localSettings.lead_webhook_url || '',
           notify_leads_email: localSettings.notify_leads_email !== false,
           kvkk_enabled: localSettings.kvkk_enabled !== false,
@@ -7685,6 +7675,46 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                         ))}
                       </div>
                     )}
+                  </div>
+                </section>
+
+                {/* Card 1.5: Yerel Mağaza & Pazaryeri Linkleri */}
+                <section className="bg-card dark:bg-card-dark rounded-2xl border border-border dark:border-border-dark p-6 shadow-sm space-y-4">
+                  <div>
+                    <h2 className="text-base font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
+                      <ShoppingCart className="w-4 h-4 text-action" />
+                      <span>Yerel Mağaza &amp; Pazaryeri Linkleri</span>
+                    </h2>
+                    <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
+                      Doldurduğunuz mağaza bağlantıları hem kurumsal mini web sitenizde hem de tüm ekip üyelerinizin dijital kartvizitlerinde otomatik olarak marka rozetleriyle görünür.
+                    </p>
+                  </div>
+                  <div className="space-y-2.5">
+                    {LOCAL_PLATFORMS.map((p) => (
+                      <div key={p.key} className="flex items-center gap-3">
+                        <span
+                          className="w-10 h-10 rounded-xl flex items-center justify-center text-xs font-extrabold shrink-0 shadow-sm"
+                          style={{ backgroundColor: p.bg, color: p.fg }}
+                        >
+                          {p.short}
+                        </span>
+                        <input
+                          type="url"
+                          value={(localSettings.local_platforms && localSettings.local_platforms[p.key]) || ''}
+                          onChange={(e) =>
+                            setLocalSettings(prev => ({
+                              ...prev,
+                              local_platforms: {
+                                ...(prev.local_platforms || {}),
+                                [p.key]: e.target.value,
+                              },
+                            }))
+                          }
+                          placeholder={`${p.name} — ${p.placeholder}`}
+                          className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-sm text-text-primary dark:text-text-primary-dark focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                        />
+                      </div>
+                    ))}
                   </div>
                 </section>
 
@@ -8623,6 +8653,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                             ]
                           : [],
                         privacy: { requireInteraction: false },
+                        _orgBrand: { localPlatforms: localSettings.local_platforms || {} },
                       }}
                       cardAccent={activePreviewColor.buttonStyle || '#F43F7A'}
                       cardGradient={activePreviewColor.gradientStyle || 'linear-gradient(135deg, #F43F7A, #7C3AED)'}

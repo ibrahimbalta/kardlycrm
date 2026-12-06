@@ -2430,12 +2430,12 @@ async function enrichPublicCardData(cardData, { slug, shortCode, orgSlug, organi
   if (organisationId) {
     try {
       const rows = await dbAll(
-        "SELECT key, value FROM organisation_settings WHERE organisation_id = ? AND key IN ('company_logo_url', 'default_cover_url', 'mandatory_links', 'default_organisation', 'kvkk_enabled', 'kvkk_text', 'mini_site_enabled', 'enable_team_directory')",
+        "SELECT key, value FROM organisation_settings WHERE organisation_id = ? AND key IN ('company_logo_url', 'default_cover_url', 'mandatory_links', 'default_organisation', 'kvkk_enabled', 'kvkk_text', 'mini_site_enabled', 'enable_team_directory', 'local_platforms')",
         [organisationId]
       );
       const orgMeta = {};
       rows.forEach((r) => {
-        if (r.key === 'mandatory_links') {
+        if (r.key === 'mandatory_links' || r.key === 'local_platforms') {
           try { orgMeta[r.key] = JSON.parse(r.value); } catch (e) {}
         } else {
           orgMeta[r.key] = r.value;
@@ -2452,6 +2452,7 @@ async function enrichPublicCardData(cardData, { slug, shortCode, orgSlug, organi
         companyLogoUrl: orgMeta.company_logo_url || '',
         defaultCoverUrl: orgMeta.default_cover_url || '',
         mandatoryLinks: Array.isArray(orgMeta.mandatory_links) ? orgMeta.mandatory_links : [],
+        localPlatforms: orgMeta.local_platforms && typeof orgMeta.local_platforms === 'object' ? orgMeta.local_platforms : {},
         defaultOrganisation: orgMeta.default_organisation || '',
         kvkkEnabled: orgMeta.kvkk_enabled !== undefined ? orgMeta.kvkk_enabled === 'true' : true,
         kvkkText: orgMeta.kvkk_text || 'Kişisel verilerimin, 6698 sayılı KVKK kapsamında iletişim ve teklif/bilgilendirme süreçlerinin yürütülmesi amacıyla işlenmesini kabul ediyorum.',
@@ -3158,7 +3159,7 @@ function parseOrgSettingsRows(rows = []) {
   const settings = {};
   rows.forEach(row => {
     try {
-      if (['theme_colors', 'mandatory_links', 'mini_site_services', 'mini_site_highlights', 'mini_site_socials'].includes(row.key)) {
+      if (['theme_colors', 'mandatory_links', 'local_platforms', 'mini_site_services', 'mini_site_highlights', 'mini_site_socials'].includes(row.key)) {
         settings[row.key] = JSON.parse(row.value);
       } else if (row.key.startsWith('allow_') || row.key.startsWith('notify_') || row.key.startsWith('enable_') || row.key === 'kvkk_enabled' || row.key === 'mini_site_enabled') {
         settings[row.key] = row.value === 'true';
@@ -3179,6 +3180,7 @@ function parseOrgSettingsRows(rows = []) {
   if (!settings.company_logo_url) settings.company_logo_url = '';
   if (!settings.default_cover_url) settings.default_cover_url = '';
   if (!Array.isArray(settings.mandatory_links)) settings.mandatory_links = [];
+  if (!settings.local_platforms || typeof settings.local_platforms !== 'object') settings.local_platforms = {};
   if (!settings.lead_webhook_url) settings.lead_webhook_url = '';
   if (settings.notify_leads_email === undefined) settings.notify_leads_email = true;
   if (settings.kvkk_enabled === undefined) settings.kvkk_enabled = true;
@@ -3229,7 +3231,7 @@ app.get('/api/settings', apiLimiter, (req, res, next) => {
     SELECT os.key, os.value 
     FROM organisation_settings os
     JOIN organisations o ON os.organisation_id = o.id
-    WHERE o.slug = ? AND os.key IN ('theme_colors', 'theme_variant', 'default_card_style', 'default_organisation', 'company_logo_url', 'default_cover_url', 'mandatory_links', 'enable_team_directory', 'kvkk_enabled', 'kvkk_text', 'allow_theme_customisation', 'allow_image_customisation', 'allow_links_customisation', 'allow_privacy_customisation', 'allow_send_details_customisation')
+    WHERE o.slug = ? AND os.key IN ('theme_colors', 'theme_variant', 'default_card_style', 'default_organisation', 'company_logo_url', 'default_cover_url', 'mandatory_links', 'local_platforms', 'enable_team_directory', 'kvkk_enabled', 'kvkk_text', 'allow_theme_customisation', 'allow_image_customisation', 'allow_links_customisation', 'allow_privacy_customisation', 'allow_send_details_customisation')
   `, [orgSlug], (err, rows) => {
     if (err) {
       return next(err);
@@ -3320,6 +3322,7 @@ app.post('/api/admin/settings', requireAuth, requireRole('owner'), apiLimiter, c
     company_logo_url,
     default_cover_url,
     mandatory_links,
+    local_platforms,
     lead_webhook_url,
     notify_leads_email,
     kvkk_enabled,
@@ -3545,6 +3548,14 @@ app.post('/api/admin/settings', requireAuth, requireRole('owner'), apiLimiter, c
       if (mini_site_socials[k]) cleanSocials[k] = safeHttpUrl(mini_site_socials[k]);
     }
     upsertOrgSetting('mini_site_socials', JSON.stringify(cleanSocials));
+  }
+  if (local_platforms && typeof local_platforms === 'object') {
+    const cleanPlatforms = {};
+    for (const k of ['trendyol', 'hepsiburada', 'sahibinden', 'getircarsi', 'yemeksepeti', 'bionluk', 'armut']) {
+      const safe = safeHttpUrl(local_platforms[k]);
+      if (safe) cleanPlatforms[k] = safe;
+    }
+    upsertOrgSetting('local_platforms', JSON.stringify(cleanPlatforms));
   }
 
   if (kvkk_text !== undefined) {
@@ -6508,6 +6519,7 @@ app.get('/api/org/:orgSlug/directory', publicReadLimiter, [
         bookingUrl: settings.mini_site_booking_url || '',
         services: Array.isArray(settings.mini_site_services) ? settings.mini_site_services : [],
         socials: settings.mini_site_socials || {},
+        localPlatforms: settings.local_platforms && typeof settings.local_platforms === 'object' ? settings.local_platforms : {},
       },
       branches,
       members,

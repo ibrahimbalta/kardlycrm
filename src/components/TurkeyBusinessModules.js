@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Copy, Check, MapPin, Navigation, ExternalLink, Mail, Code, Sparkles,
+  Copy, Check, MapPin, Navigation, ExternalLink, Mail, Code,
   Calendar, FileText, Video, Star, Download, Monitor
 } from 'lucide-react';
 
@@ -55,6 +55,45 @@ export function buildNavigationLinks(nav = {}) {
       : null;
 
   return { google, yandex, apple };
+}
+
+const pickFilledStrings = (obj) => {
+  const out = {};
+  if (!obj || typeof obj !== 'object') return out;
+  Object.entries(obj).forEach(([k, v]) => {
+    if (typeof v === 'string' && v.trim()) out[k] = v.trim();
+  });
+  return out;
+};
+
+/** Merge org-wide, branch-level, and card-level business extensions, ignoring empty placeholders. */
+export function mergeCardBusinessData(data, settings) {
+  if (!data) return data;
+  const branch = data._branch;
+  const mergedPlatforms = {
+    ...pickFilledStrings(settings?.local_platforms),
+    ...pickFilledStrings(data?._orgBrand?.localPlatforms),
+    ...pickFilledStrings(branch?.localPlatforms),
+    ...pickFilledStrings(data?.localPlatforms),
+  };
+  if (!branch) {
+    return Object.keys(mergedPlatforms).length > 0
+      ? { ...data, localPlatforms: mergedPlatforms }
+      : data;
+  }
+  const hasNav = data?.navigation?.enabled;
+  return {
+    ...data,
+    navigation: hasNav ? data.navigation : {
+      enabled: Boolean(branch.address || branch.googleMapsUrl || (branch.lat && branch.lng)),
+      label: branch.name || 'Şube Konumu',
+      address: branch.address || '',
+      googleMapsUrl: branch.googleMapsUrl || '',
+      lat: branch.lat || '',
+      lng: branch.lng || '',
+    },
+    localPlatforms: mergedPlatforms,
+  };
 }
 
 /* ==========================================================================
@@ -274,12 +313,11 @@ export function TurkeyBusinessCardBlocks({ data, accentColor = '#F43F7A', onTrac
    ========================================================================== */
 export function TurkeyBusinessEditor({ data, setData, slug, settings }) {
   const navigation = data.navigation || { enabled: false, label: '', address: '', googleMapsUrl: '', lat: '', lng: '' };
-  const localPlatforms = data.localPlatforms || {};
   const booking = data.booking || { enabled: false, label: '', url: '' };
   const media = data.media || { pdfTitle: '', pdfUrl: '', videoTitle: '', videoUrl: '' };
   const review = data.review || { enabled: false, label: '', url: '' };
 
-  const [subSection, setSubSection] = useState('location'); // location | platforms | growth | signature | zoombg
+  const [subSection, setSubSection] = useState('location'); // location | growth | signature | zoombg
   const [sigCopied, setSigCopied] = useState(null);
   const [sigQrUrl, setSigQrUrl] = useState('');
   const [bgVariant, setBgVariant] = useState('dark');
@@ -501,13 +539,6 @@ export function TurkeyBusinessEditor({ data, setData, slug, settings }) {
     }));
   };
 
-  const updatePlatform = (key, value) => {
-    setData((prev) => ({
-      ...prev,
-      localPlatforms: { ...(prev.localPlatforms || {}), [key]: value },
-    }));
-  };
-
   const escapeHtml = (val) =>
     String(val || '')
       .replace(/&/g, '&amp;')
@@ -573,10 +604,9 @@ export function TurkeyBusinessEditor({ data, setData, slug, settings }) {
   return (
     <div className="space-y-5">
       {/* Sub-navigation pills */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {[
           { id: 'location', label: 'Konum & Harita', icon: MapPin },
-          { id: 'platforms', label: 'Yerel Mağaza', icon: Sparkles },
           { id: 'growth', label: 'Randevu & Medya', icon: Calendar },
           { id: 'signature', label: 'E-Posta İmzası', icon: Mail },
           { id: 'zoombg', label: 'Toplantı Arka Planı', icon: Monitor },
@@ -657,33 +687,7 @@ export function TurkeyBusinessEditor({ data, setData, slug, settings }) {
         </div>
       )}
 
-      {/* 2. Yerel E-Ticaret & Hizmet Platformları */}
-      {subSection === 'platforms' && (
-        <div className="space-y-3">
-          <p className="text-xs text-text-muted dark:text-text-muted-dark">
-            Doldurduğunuz platformlar kartvizitinizde kendi marka renkleriyle şık mağaza rozetleri olarak görünür.
-          </p>
-          {LOCAL_PLATFORMS.map((p) => (
-            <div key={p.key} className="flex items-center gap-3">
-              <span
-                className="w-10 h-10 rounded-xl flex items-center justify-center text-xs font-extrabold shrink-0 shadow-sm"
-                style={{ backgroundColor: p.bg, color: p.fg }}
-              >
-                {p.short}
-              </span>
-              <input
-                type="url"
-                value={localPlatforms[p.key] || ''}
-                onChange={(e) => updatePlatform(p.key, e.target.value)}
-                placeholder={`${p.name} — ${p.placeholder}`}
-                className="flex-1 px-4 py-2.5 rounded-input border border-input-border dark:border-input-border-dark bg-input-bg dark:bg-input-bg-dark text-sm text-text-primary dark:text-text-primary-dark"
-              />
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* 3. Randevu, Katalog PDF, Video & Google Yorum */}
+      {/* 2. Randevu, Katalog PDF, Video & Google Yorum */}
       {subSection === 'growth' && (
         <div className="space-y-5">
           {/* Booking */}

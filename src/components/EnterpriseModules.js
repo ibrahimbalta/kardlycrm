@@ -5,7 +5,7 @@ import {
   Check, X, Trash2, Printer, Phone, Mail, Building2, ArrowRight,
   ShieldAlert, RefreshCw, Plus, Edit3, FileSpreadsheet, ExternalLink,
   CheckCircle2, Sparkles, MessageCircle, Eye, EyeOff, UserCheck, Camera, User, ShieldCheck, Calendar, Save,
-  Globe, Share2, FileText, ChevronDown, ChevronUp, Zap, Briefcase, Image as ImageIcon, Lock, Key, Copy
+  Globe, Share2, FileText, ChevronDown, ChevronUp, Zap, Briefcase, Image as ImageIcon, Lock, Key, Copy, Store
 } from 'lucide-react';
 import { LOCAL_PLATFORMS } from './TurkeyBusinessModules';
 
@@ -2548,6 +2548,32 @@ export function TeamDirectoryView({ orgSlug, onNavigate }) {
             </div>
           </div>
         </section>
+
+        {/* Corporate Local Stores & Marketplaces */}
+        {LOCAL_PLATFORMS.some((p) => mini.localPlatforms?.[p.key]) && (
+          <section className="bg-card dark:bg-card-dark rounded-3xl border border-border dark:border-border-dark p-5 sm:p-6 shadow-sm space-y-3">
+            <h2 className="text-base font-extrabold text-text-primary dark:text-text-primary-dark px-1 flex items-center gap-2">
+              <Store className="w-4 h-4 text-action" />
+              <span>Resmi Mağazalarımız &amp; Pazaryerleri</span>
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {LOCAL_PLATFORMS.filter((p) => mini.localPlatforms?.[p.key]).map((p) => (
+                <a
+                  key={p.key}
+                  href={mini.localPlatforms[p.key]}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-sm hover:-translate-y-0.5 transition-all"
+                  style={{ backgroundColor: p.bg, color: p.fg }}
+                >
+                  <span className="px-1.5 py-0.5 rounded bg-black/15 text-[10px] font-black">{p.short}</span>
+                  <span>{p.name}</span>
+                  <ExternalLink className="w-3 h-3 opacity-80" />
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Services & Showcase Section */}
         {Array.isArray(mini.services) && mini.services.length > 0 && (

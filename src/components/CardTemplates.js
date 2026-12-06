@@ -4,7 +4,7 @@ import {
   User, Briefcase, MapPin, ArrowUpRight, Eye, Check, QrCode,
   Sparkles, ShieldCheck, Camera
 } from 'lucide-react';
-import { TurkeyBusinessCardBlocks } from './TurkeyBusinessModules';
+import { TurkeyBusinessCardBlocks, mergeCardBusinessData } from './TurkeyBusinessModules';
 
 export const CARD_STYLES = [
   {
@@ -149,24 +149,10 @@ export function RichCardLayout({
     ? settings.mandatory_links
     : (Array.isArray(data?._orgBrand?.mandatoryLinks) ? data._orgBrand.mandatoryLinks : []);
 
-  const mergedCardData = React.useMemo(() => {
-    const branch = data?._branch;
-    if (!branch) return data;
-    const hasNav = data?.navigation?.enabled;
-    const mergedPlatforms = { ...(branch.localPlatforms || {}), ...(data?.localPlatforms || {}) };
-    return {
-      ...data,
-      navigation: hasNav ? data.navigation : {
-        enabled: Boolean(branch.address || branch.googleMapsUrl || (branch.lat && branch.lng)),
-        label: branch.name || 'Şube Konumu',
-        address: branch.address || '',
-        googleMapsUrl: branch.googleMapsUrl || '',
-        lat: branch.lat || '',
-        lng: branch.lng || '',
-      },
-      localPlatforms: mergedPlatforms,
-    };
-  }, [data]);
+  const mergedCardData = React.useMemo(
+    () => mergeCardBusinessData(data, settings),
+    [data, settings]
+  );
 
   const allLinks = React.useMemo(() => {
     const existingUrls = new Set((links || []).map((l) => l.url));
