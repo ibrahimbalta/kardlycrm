@@ -23,7 +23,7 @@ import LandingPage, { LanguageSwitcher } from './components/LandingPage';
 import HowItWorksPage from './components/HowItWorksPage';
 import { TurkeyBusinessCardBlocks, TurkeyBusinessEditor, LOCAL_PLATFORMS, mergeCardBusinessData } from './components/TurkeyBusinessModules';
 import { CardStyleSelector, RichCardLayout } from './components/CardTemplates';
-import { LeadCaptureModal, SuspendedCardView, QuickStatusModal, AdminEnterpriseHub, TeamDirectoryView, CardScannerLeadModal, CreateCardWizardModal, CardAssignModal } from './components/EnterpriseModules';
+import { LeadCaptureModal, SuspendedCardView, QuickStatusModal, AdminEnterpriseHub, TeamDirectoryView, CardScannerLeadModal, CreateCardWizardModal, CardAssignModal, OrgBackupCard, downloadAuthorizedBackup } from './components/EnterpriseModules';
 import { SubscriptionSettingsSection } from './components/SubscriptionModals';
 import { SuperAdminPanel } from './components/SuperAdminPanel';
 import MobilePwaInstallModal from './components/MobilePwaInstallModal';
@@ -6854,6 +6854,8 @@ function VerifyEmailView({ apiCall }) {
 }
 
 function AccountSettingsView({ apiCall, csrfReady, csrfStatus, onRetryCsrf, onBack, showAlert }) {
+  const { lang } = useLang();
+  const tBackup = TRANSLATIONS[lang]?.backup || TRANSLATIONS.tr.backup;
   const [email, setEmail] = useState('');
   const [emailVerified, setEmailVerified] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -6864,6 +6866,24 @@ function AccountSettingsView({ apiCall, csrfReady, csrfStatus, onRetryCsrf, onBa
   const [isSavingPassword, setIsSavingPassword] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [resendMessage, setResendMessage] = useState(null);
+  const [isBackingUp, setIsBackingUp] = useState(false);
+
+  const handleDownloadPersonalBackup = async () => {
+    if (isBackingUp) return;
+    setIsBackingUp(true);
+    try {
+      await downloadAuthorizedBackup({
+        endpoint: `${API_ENDPOINT}/account/backup`,
+        fallbackFilename: `kardly-kisisel-yedek-${new Date().toISOString().slice(0, 10)}.json`,
+        apiCall,
+        showAlert,
+        successMessage: tBackup.successMsg,
+        errorMessage: tBackup.errorMsg,
+      });
+    } finally {
+      setIsBackingUp(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -7058,6 +7078,25 @@ function AccountSettingsView({ apiCall, csrfReady, csrfStatus, onRetryCsrf, onBa
                 {isSavingPassword ? 'Kaydediliyor...' : 'Şifre Değiştir'}
               </button>
             </form>
+          </div>
+
+          <div className="bg-card dark:bg-card-dark rounded-section ring-1 ring-black/[0.06] dark:ring-white/[0.08] p-6">
+            <h2 className="text-lg font-bold text-text-primary dark:text-text-primary-dark mb-1 flex items-center gap-2">
+              <Download className="w-5 h-5 text-action" />
+              {tBackup.personalTitle}
+            </h2>
+            <p className="text-sm text-text-muted dark:text-text-muted-dark mb-4">
+              {tBackup.personalDesc}
+            </p>
+            <button
+              type="button"
+              onClick={handleDownloadPersonalBackup}
+              disabled={isBackingUp}
+              className="px-5 py-2.5 bg-surface dark:bg-surface-dark border border-border dark:border-border-dark hover:border-action text-text-primary dark:text-text-primary-dark rounded-full text-sm font-bold flex items-center gap-2 transition-colors disabled:opacity-50"
+            >
+              {isBackingUp ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4 text-action" />}
+              {isBackingUp ? tBackup.downloading : tBackup.personalBtn}
+            </button>
           </div>
         </div>
       </div>
@@ -8235,6 +8274,8 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                     </div>
                   </div>
                 </section>
+
+                <OrgBackupCard apiCall={apiCall} showAlert={showAlert} />
               </>
             )}
 

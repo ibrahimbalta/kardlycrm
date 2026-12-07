@@ -5849,6 +5849,13 @@ app.post('/api/admin/ocr-card', requireAuth, apiLimiter, ocrUpload.single('file'
   }
 });
 
+function escapeCsvCell(v) {
+  let s = String(v ?? '');
+  // Guard Excel/Google Sheets CSV formula injection
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
 app.get('/api/admin/leads/export.csv', requireAuth, apiLimiter, async (req, res, next) => {
   try {
     if (!req.user.organisationId) return res.status(401).json({ error: 'Unauthorized' });
@@ -5859,14 +5866,8 @@ app.get('/api/admin/leads/export.csv', requireAuth, apiLimiter, async (req, res,
         : "SELECT * FROM leads WHERE organisation_id = ? AND card_user_id = ? ORDER BY created_at DESC",
       isOwner ? [req.user.organisationId] : [req.user.organisationId, req.user.id]
     );
-    const esc = (v) => {
-      let s = String(v ?? '');
-      // Guard Excel/Google Sheets CSV formula injection
-      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
-      return `"${s.replace(/"/g, '""')}"`;
-    };
     const headers = ['Tarih', 'Temsilci', 'Kart URL', 'Ziyaretçi Adı', 'Firma', 'Unvan', 'Telefon', 'E-Posta', 'Not', 'Durum', 'Satış Notu', 'Takip Tarihi', 'KVKK Onay', 'KVKK Tarih', 'KVKK IP'];
-    const lines = [headers.map(esc).join(',')];
+    const lines = [headers.map(escapeCsvCell).join(',')];
     leads.forEach((l) => {
       lines.push([
         l.created_at,
@@ -5884,11 +5885,210 @@ app.get('/api/admin/leads/export.csv', requireAuth, apiLimiter, async (req, res,
         l.kvkk_accepted ? 'Evet' : 'Hayır',
         l.kvkk_accepted_at || '',
         l.kvkk_ip || ''
-      ].map(esc).join(','));
+      ].map(escapeCsvCell).join(','));
     });
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="kardly-leads.csv"');
     res.send('\uFEFF' + lines.join('\r\n'));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Full Organisation Data Backup (JSON — Owner only; excludes password hashes & secret tokens)
+app.get('/api/admin/backup/export', requireAuth, requireRole('owner'), apiLimiter, async (req, res, next) => {
+  try {
+    if (!req.user.organisationId) return res.status(401).json({ error: 'Unauthorized' });
+    const orgId = req.user.organisationId;
+
+    const [orgRow, settingRows, branchRows, userRows, cardRows, leadRows, inviteRows, eventSummaryRows, recentEventRows] = await Promise.all([
+      dbGet("SELECT id, name, slug, subscription_tier, created_at FROM organisations WHERE id = ?", [orgId]),
+      dbAll("SELECT key, value FROM organisation_settings WHERE organisation_id = ?", [orgId]),
+      dbAll("SELECT id, name, address, phone, google_maps_url, lat, lng, marketplace_json, created_at FROM organisation_branches WHERE organisation_id = ? ORDER BY id ASC", [orgId]),
+      dbAll("SELECT id, email, role, email_verified, created_at FROM users WHERE organisation_id = ? ORDER BY created_at ASC", [orgId]),
+      dbAll(
+        `SELECT c.slug, c.short_code, c.user_id, c.data, c.created_at, c.updated_at, u.email AS owner_email
+         FROM cards c JOIN users u ON c.user_id = u.id
+         WHERE u.organisation_id = ?
+         ORDER BY c.created_at DESC`,
+        [orgId]
+      ),
+      dbAll("SELECT * FROM leads WHERE organisation_id = ? ORDER BY created_at DESC", [orgId]),
+      dbAll("SELECT id, email, role, status, accepted_at, expires_at, created_at FROM invitations WHERE organisation_id = ? ORDER BY created_at DESC", [orgId]),
+      dbAll("SELECT card_slug, event_type, COUNT(*) AS count FROM card_events WHERE organisation_id = ? GROUP BY card_slug, event_type", [orgId]),
+      dbAll("SELECT id, card_slug, card_user_id, event_type, meta, created_at FROM card_events WHERE organisation_id = ? ORDER BY created_at DESC LIMIT 5000", [orgId]),
+    ]);
+
+    const settings = parseOrgSettingsRows(settingRows);
+    const branches = branchRows.map((b) => {
+      let localPlatforms = {};
+      try { localPlatforms = JSON.parse(b.marketplace_json || '{}'); } catch (e) {}
+      return {
+        id: b.id,
+        name: b.name,
+        address: b.address || '',
+        phone: b.phone || '',
+        googleMapsUrl: b.google_maps_url || '',
+        lat: b.lat || '',
+        lng: b.lng || '',
+        localPlatforms,
+        createdAt: b.created_at,
+      };
+    });
+
+    const cards = cardRows.map((c) => {
+      let parsed = {};
+      try { parsed = JSON.parse(c.data || '{}'); } catch (e) {}
+      return {
+        slug: c.slug,
+        shortCode: c.short_code || '',
+        userId: c.user_id,
+        ownerEmail: c.owner_email || '',
+        createdAt: c.created_at,
+        updatedAt: c.updated_at,
+        data: parsed,
+      };
+    });
+
+    const payload = {
+      backupVersion: 1,
+      platform: 'Kardly.site',
+      exportedAt: new Date().toISOString(),
+      organisation: orgRow || { id: orgId, name: settings.default_organisation || 'Kurum', slug: 'org' },
+      settings,
+      branches,
+      teamMembers: userRows.map((u) => ({
+        id: u.id,
+        email: u.email,
+        role: u.role,
+        emailVerified: u.email_verified === 1,
+        createdAt: u.created_at,
+      })),
+      cards,
+      leads: leadRows,
+      invitations: inviteRows,
+      analyticsSummary: eventSummaryRows,
+      recentEvents: recentEventRows,
+    };
+
+    const safeSlug = String(orgRow?.slug || 'kardly').replace(/[^a-z0-9-]+/gi, '-').toLowerCase();
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="kardly-kurum-yedek-${safeSlug}-${dateStamp}.json"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(JSON.stringify(payload, null, 2));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Organisation Cards Backup (CSV / Excel compatible — Owner only)
+app.get('/api/admin/backup/cards.csv', requireAuth, requireRole('owner'), apiLimiter, async (req, res, next) => {
+  try {
+    if (!req.user.organisationId) return res.status(401).json({ error: 'Unauthorized' });
+    const orgId = req.user.organisationId;
+    const [orgRow, branchRows, cardRows] = await Promise.all([
+      dbGet("SELECT slug FROM organisations WHERE id = ?", [orgId]),
+      dbAll("SELECT id, name FROM organisation_branches WHERE organisation_id = ?", [orgId]),
+      dbAll(
+        `SELECT c.slug, c.short_code, c.data, c.created_at, u.email AS owner_email
+         FROM cards c JOIN users u ON c.user_id = u.id
+         WHERE u.organisation_id = ?
+         ORDER BY c.created_at DESC`,
+        [orgId]
+      ),
+    ]);
+
+    const branchMap = new Map(branchRows.map((b) => [String(b.id), b.name]));
+    const orgSlug = orgRow?.slug || 'default';
+    const origin = getRequestOrigin(req);
+
+    const headers = [
+      'Ad', 'Soyad', 'Unvan', 'Kurum', 'E-Posta', 'Telefon', 'Web',
+      'Konum', 'Şube', 'Durum', 'Hesap E-Postası', 'Kart Slug', 'Kısa Kod',
+      'Tam Kart Linki', 'Kısa Link', 'LinkedIn', 'Instagram', 'Oluşturulma'
+    ];
+    const lines = [headers.map(escapeCsvCell).join(',')];
+
+    cardRows.forEach((c) => {
+      let d = {};
+      try { d = JSON.parse(c.data || '{}'); } catch (e) {}
+      const branchName = d.branchId ? (branchMap.get(String(d.branchId)) || '') : '';
+      const fullUrl = `${origin}/${orgSlug}/${c.slug}`;
+      const shortUrl = c.short_code ? `${origin}/${c.short_code}` : '';
+      lines.push([
+        d.personal?.firstName || '',
+        d.personal?.lastName || '',
+        d.personal?.title || '',
+        d.personal?.company || '',
+        d.contact?.email || '',
+        d.contact?.phone || '',
+        d.contact?.website || '',
+        d.personal?.location || '',
+        branchName,
+        d.status === 'suspended' ? 'Askıda' : 'Aktif',
+        c.owner_email || '',
+        c.slug,
+        c.short_code || '',
+        fullUrl,
+        shortUrl,
+        d.social?.linkedin || '',
+        d.social?.instagram || '',
+        c.created_at || '',
+      ].map(escapeCsvCell).join(','));
+    });
+
+    const safeSlug = String(orgSlug).replace(/[^a-z0-9-]+/gi, '-').toLowerCase();
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="kardly-kartvizitler-${safeSlug}-${dateStamp}.csv"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send('\uFEFF' + lines.join('\r\n'));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Personal Data Backup (JSON — Any authenticated user's own account, cards & leads)
+app.get('/api/account/backup', requireAuth, apiLimiter, async (req, res, next) => {
+  try {
+    if (!req.user.id) return res.status(401).json({ error: 'Unauthorized' });
+    const [userRow, cardRows, leadRows] = await Promise.all([
+      dbGet("SELECT id, email, role, email_verified, created_at FROM users WHERE id = ?", [req.user.id]),
+      dbAll("SELECT slug, short_code, data, created_at, updated_at FROM cards WHERE user_id = ? ORDER BY created_at DESC", [req.user.id]),
+      dbAll("SELECT * FROM leads WHERE card_user_id = ? ORDER BY created_at DESC", [req.user.id]),
+    ]);
+
+    const cards = cardRows.map((c) => {
+      let parsed = {};
+      try { parsed = JSON.parse(c.data || '{}'); } catch (e) {}
+      return {
+        slug: c.slug,
+        shortCode: c.short_code || '',
+        createdAt: c.created_at,
+        updatedAt: c.updated_at,
+        data: parsed,
+      };
+    });
+
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="kardly-kisisel-yedek-${dateStamp}.json"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(JSON.stringify({
+      backupVersion: 1,
+      platform: 'Kardly.site',
+      exportedAt: new Date().toISOString(),
+      user: userRow ? {
+        id: userRow.id,
+        email: userRow.email,
+        role: userRow.role,
+        emailVerified: userRow.email_verified === 1,
+        createdAt: userRow.created_at,
+      } : null,
+      cards,
+      leads: leadRows,
+    }, null, 2));
   } catch (err) {
     next(err);
   }

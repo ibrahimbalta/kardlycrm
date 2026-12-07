@@ -2252,11 +2252,174 @@ export function AdminEnterpriseHub({
             </div>
           )}
         </div>
+
+        {/* Corporate Data Backup & Archive */}
+        <OrgBackupCard apiCall={apiCall} showAlert={showAlert} />
       </div>
     );
   }
 
   return null;
+}
+
+/**
+ * Downloads a protected backup file (JSON or CSV) via authenticated API call,
+ * preserving server-suggested filename and reporting status via showAlert.
+ */
+export async function downloadAuthorizedBackup({
+  endpoint,
+  fallbackFilename,
+  apiCall,
+  showAlert,
+  successMessage,
+  errorMessage,
+}) {
+  try {
+    const fetcher = typeof apiCall === 'function'
+      ? apiCall
+      : (url, opts) => fetch(url, { credentials: 'include', ...opts });
+    const res = await fetcher(endpoint);
+    if (!res.ok) {
+      let msg = errorMessage || 'Yedek indirilemedi.';
+      try {
+        const errData = await res.json();
+        if (errData?.error) msg = errData.error;
+      } catch {
+        // non-JSON error body
+      }
+      if (typeof showAlert === 'function') showAlert(msg, 'error');
+      return false;
+    }
+
+    const disposition = res.headers?.get?.('content-disposition') || '';
+    const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+    const filename = match?.[1] ? decodeURIComponent(match[1]) : fallbackFilename;
+
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    if (typeof showAlert === 'function' && successMessage) {
+      showAlert(successMessage, 'success');
+    }
+    return true;
+  } catch (err) {
+    console.error('Backup download failed:', err);
+    if (typeof showAlert === 'function') {
+      showAlert(errorMessage || 'Yedek indirilemedi.', 'error');
+    }
+    return false;
+  }
+}
+
+/**
+ * Reusable corporate backup card rendered in both Kurum & Tema settings
+ * and AdminEnterpriseHub's Toplu CSV & QR view.
+ */
+export function OrgBackupCard({ apiCall, showAlert }) {
+  const { lang } = useLang();
+  const tBackup = TRANSLATIONS[lang]?.backup || TRANSLATIONS.tr.backup;
+  const [busyKey, setBusyKey] = useState(null);
+
+  const items = [
+    {
+      key: 'json',
+      endpoint: '/api/admin/backup/export',
+      fallbackFilename: `kardly-kurum-yedek-${new Date().toISOString().slice(0, 10)}.json`,
+      title: tBackup.fullJsonBtn,
+      desc: tBackup.fullJsonDesc,
+      icon: ShieldCheck,
+      accent: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
+    },
+    {
+      key: 'cards',
+      endpoint: '/api/admin/backup/cards.csv',
+      fallbackFilename: `kardly-kartvizitler-${new Date().toISOString().slice(0, 10)}.csv`,
+      title: tBackup.cardsCsvBtn,
+      desc: tBackup.cardsCsvDesc,
+      icon: FileSpreadsheet,
+      accent: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+    },
+    {
+      key: 'leads',
+      endpoint: '/api/admin/leads/export.csv',
+      fallbackFilename: `kardly-leads-${new Date().toISOString().slice(0, 10)}.csv`,
+      title: tBackup.leadsCsvBtn,
+      desc: tBackup.leadsCsvDesc,
+      icon: Download,
+      accent: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+    },
+  ];
+
+  const handleDownload = async (item) => {
+    if (busyKey) return;
+    setBusyKey(item.key);
+    try {
+      await downloadAuthorizedBackup({
+        endpoint: item.endpoint,
+        fallbackFilename: item.fallbackFilename,
+        apiCall,
+        showAlert,
+        successMessage: tBackup.successMsg,
+        errorMessage: tBackup.errorMsg,
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  return (
+    <section className="rounded-3xl p-6 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h3 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
+            <Download className="w-5 h-5 text-action" />
+            {tBackup.orgTitle}
+          </h3>
+          <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
+            {tBackup.orgSubtitle}
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+        {items.map((item) => {
+          const Icon = item.icon;
+          const isBusy = busyKey === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => handleDownload(item)}
+              disabled={Boolean(busyKey)}
+              className="text-left p-4 rounded-2xl bg-surface/60 dark:bg-surface-dark/50 hover:bg-surface dark:hover:bg-surface-dark border border-border-subtle dark:border-border-dark transition-all flex flex-col justify-between gap-3 disabled:opacity-60 group"
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className={`w-9 h-9 rounded-xl flex items-center justify-center ${item.accent}`}>
+                    {isBusy ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Icon className="w-4 h-4" />}
+                  </span>
+                  <Download className="w-4 h-4 text-text-muted group-hover:text-action transition-colors" />
+                </div>
+                <div className="font-bold text-sm text-text-primary dark:text-text-primary-dark">
+                  {isBusy ? tBackup.downloading : item.title}
+                </div>
+                <p className="text-xs text-text-muted dark:text-text-muted-dark leading-relaxed">
+                  {item.desc}
+                </p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
 }
 
 /* ==========================================================================
