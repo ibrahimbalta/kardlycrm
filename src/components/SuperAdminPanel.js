@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
-  ShieldCheck, Building2, CreditCard, Package, TrendingUp,
-  Check, X, Search, RefreshCw, ArrowLeft, Clock, Users, CheckCircle2, Save, Settings
+  ShieldCheck, ShieldAlert, Building2, CreditCard, Package,
+  Check, X, Search, RefreshCw, ArrowLeft, Users, CheckCircle2, Save, Settings,
+  Eye, Trash2, Lock, Key, AlertCircle, FileText, Edit3
 } from 'lucide-react';
 import { formatTry } from '../plans';
 
@@ -11,8 +12,19 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
   const [orgs, setOrgs] = useState([]);
   const [orders, setOrders] = useState([]);
   const [plans, setPlans] = useState([]);
+  const [platformUsers, setPlatformUsers] = useState([]);
+  const [securityStatus, setSecurityStatus] = useState(null);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [serverLogs, setServerLogs] = useState([]);
+  const [loadingLogs, setLoadingLogs] = useState(false);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [orgPlanFilter, setOrgPlanFilter] = useState('all');
+  const [orgStatusFilter, setOrgStatusFilter] = useState('all');
+  const [userSearch, setUserSearch] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState('all');
+  const [auditSearch, setAuditSearch] = useState('');
+  const [auditTypeFilter, setAuditTypeFilter] = useState('');
 
   // Modal state for assigning plan to an org
   const [assignOrg, setAssignOrg] = useState(null);
@@ -23,6 +35,20 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
     durationDays: 30,
   });
   const [savingAssign, setSavingAssign] = useState(false);
+
+  // Modal state for inspecting/editing/deleting an org
+  const [inspectOrg, setInspectOrg] = useState(null);
+  const [inspectData, setInspectData] = useState(null);
+  const [loadingInspect, setLoadingInspect] = useState(false);
+  const [orgEditForm, setOrgEditForm] = useState({ name: '', slug: '', customDomain: '', planStatus: 'active' });
+  const [savingOrgEdit, setSavingOrgEdit] = useState(false);
+  const [deleteConfirmSlug, setDeleteConfirmSlug] = useState('');
+  const [deletingOrg, setDeletingOrg] = useState(false);
+
+  // Modal state for platform user password reset / session revocation
+  const [resetUserModal, setResetUserModal] = useState(null);
+  const [resetPasswordInput, setResetPasswordInput] = useState('');
+  const [savingUserAction, setSavingUserAction] = useState(false);
 
   // Plan editor state keyed by plan_key
   const [planEdits, setPlanEdits] = useState({});
@@ -61,11 +87,14 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [ovRes, orgRes, ordRes, payRes] = await Promise.all([
+      const [ovRes, orgRes, ordRes, payRes, usrRes, secRes, audRes] = await Promise.all([
         apiCall('/api/super-admin/overview'),
         apiCall('/api/super-admin/organisations'),
         apiCall('/api/super-admin/orders'),
         apiCall('/api/super-admin/payment-settings'),
+        apiCall('/api/super-admin/users'),
+        apiCall('/api/super-admin/security-status'),
+        apiCall('/api/super-admin/audit-logs'),
       ]);
       if (ovRes.ok) {
         const ov = await ovRes.json();
@@ -82,12 +111,11 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
           setPlanEdits(edits);
         }
       }
-      if (orgRes.ok) {
-        setOrgs(await orgRes.json());
-      }
-      if (ordRes.ok) {
-        setOrders(await ordRes.json());
-      }
+      if (orgRes.ok) setOrgs(await orgRes.json());
+      if (ordRes.ok) setOrders(await ordRes.json());
+      if (usrRes.ok) setPlatformUsers(await usrRes.json());
+      if (secRes.ok) setSecurityStatus(await secRes.json());
+      if (audRes.ok) setAuditLogs(await audRes.json());
       if (payRes.ok) {
         const ps = await payRes.json();
         setPaySettings((prev) => ({
@@ -103,6 +131,19 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
       if (showAlert) showAlert('Süper Admin verileri yüklenemedi.', 'error');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadServerLogs = async () => {
+    setLoadingLogs(true);
+    try {
+      const r = await apiCall('/api/admin/logs');
+      if (r.ok) {
+        const j = await r.json();
+        setServerLogs(Array.isArray(j.logs) ? j.logs : []);
+      }
+    } finally {
+      setLoadingLogs(false);
     }
   };
 
@@ -250,7 +291,144 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
     }
   };
 
+  const openInspectOrg = async (org) => {
+    setInspectOrg(org);
+    setInspectData(null);
+    setDeleteConfirmSlug('');
+    setOrgEditForm({
+      name: org.name || '',
+      slug: org.slug || '',
+      customDomain: org.customDomain || '',
+      planStatus: org.planStatus || 'active',
+    });
+    setLoadingInspect(true);
+    try {
+      const r = await apiCall(`/api/super-admin/organisations/${org.id}`);
+      if (r.ok) {
+        const j = await r.json();
+        setInspectData(j);
+      } else if (showAlert) {
+        showAlert('Kurum detayları alınamadı.', 'error');
+      }
+    } finally {
+      setLoadingInspect(false);
+    }
+  };
+
+  const handleSaveOrgEdit = async (e) => {
+    e.preventDefault();
+    if (!inspectOrg) return;
+    setSavingOrgEdit(true);
+    try {
+      const res = await apiCall(`/api/super-admin/organisations/${inspectOrg.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(orgEditForm),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (showAlert) showAlert(json.error || 'Kurum güncellenemedi.', 'error');
+        return;
+      }
+      if (showAlert) showAlert('Kurum bilgileri güncellendi.', 'success');
+      setInspectOrg(null);
+      loadAll();
+    } finally {
+      setSavingOrgEdit(false);
+    }
+  };
+
+  const handleQuickToggleOrgStatus = async (org) => {
+    const nextStatus = org.planStatus === 'suspended' ? 'active' : 'suspended';
+    const res = await apiCall(`/api/super-admin/organisations/${org.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ planStatus: nextStatus }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok) {
+      if (showAlert) showAlert(`${org.name} durumu güncellendi: ${nextStatus === 'suspended' ? 'Askıda' : 'Aktif'}`, 'success');
+      loadAll();
+    } else if (showAlert) {
+      showAlert(json.error || 'Durum güncellenemedi.', 'error');
+    }
+  };
+
+  const handleDeleteOrg = async () => {
+    if (!inspectOrg || deleteConfirmSlug !== inspectOrg.slug) return;
+    setDeletingOrg(true);
+    try {
+      const res = await apiCall(`/api/super-admin/organisations/${inspectOrg.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ confirmSlug: deleteConfirmSlug }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (showAlert) showAlert(json.error || 'Kurum silinemedi.', 'error');
+        return;
+      }
+      if (showAlert) showAlert(`${inspectOrg.name} kalıcı olarak silindi.`, 'success');
+      setInspectOrg(null);
+      loadAll();
+    } finally {
+      setDeletingOrg(false);
+    }
+  };
+
+  const handleUpdatePlatformUser = async (userId, patchBody, successMsg) => {
+    const res = await apiCall(`/api/super-admin/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patchBody),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok) {
+      if (showAlert) showAlert(successMsg || 'Kullanıcı güncellendi.', 'success');
+      loadAll();
+      return true;
+    }
+    if (showAlert) showAlert(json.error || 'Kullanıcı güncellenemedi.', 'error');
+    return false;
+  };
+
+  const handleResetPlatformUserPassword = async (e) => {
+    e.preventDefault();
+    if (!resetUserModal) return;
+    if (resetPasswordInput.length < 8) {
+      if (showAlert) showAlert('Yeni şifre en az 8 karakter olmalıdır.', 'error');
+      return;
+    }
+    setSavingUserAction(true);
+    try {
+      const ok = await handleUpdatePlatformUser(
+        resetUserModal.id,
+        { newPassword: resetPasswordInput },
+        `${resetUserModal.email} için yeni geçici şifre atandı ve eski oturumları sonlandırıldı.`
+      );
+      if (ok) {
+        setResetUserModal(null);
+        setResetPasswordInput('');
+      }
+    } finally {
+      setSavingUserAction(false);
+    }
+  };
+
+  const handleDeletePlatformUser = async (usr) => {
+    if (!window.confirm(`${usr.email} hesabını ve tüm kartvizitlerini kalıcı olarak silmek istiyor musunuz?`)) return;
+    const res = await apiCall(`/api/super-admin/users/${usr.id}`, {
+      method: 'DELETE',
+      body: JSON.stringify({}),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok) {
+      if (showAlert) showAlert(`${usr.email} kalıcı olarak silindi.`, 'success');
+      loadAll();
+    } else if (showAlert) {
+      showAlert(json.error || 'Kullanıcı silinemedi.', 'error');
+    }
+  };
+
   const filteredOrgs = orgs.filter((o) => {
+    if (orgPlanFilter !== 'all' && o.planKey !== orgPlanFilter) return false;
+    if (orgStatusFilter !== 'all' && o.planStatus !== orgStatusFilter) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -258,6 +436,31 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
       (o.slug || '').toLowerCase().includes(q) ||
       (o.ownerEmail || '').toLowerCase().includes(q) ||
       (o.customDomain || '').toLowerCase().includes(q)
+    );
+  });
+
+  const filteredUsers = platformUsers.filter((u) => {
+    if (userRoleFilter === 'super_admin' && u.is_super_admin !== 1) return false;
+    if (userRoleFilter === 'owner' && u.role !== 'owner') return false;
+    if (userRoleFilter === 'member' && u.role !== 'member') return false;
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (u.email || '').toLowerCase().includes(q) ||
+      (u.org_name || '').toLowerCase().includes(q) ||
+      (u.org_slug || '').toLowerCase().includes(q)
+    );
+  });
+
+  const filteredAuditLogs = auditLogs.filter((a) => {
+    if (auditTypeFilter && !(a.event_type || '').startsWith(auditTypeFilter)) return false;
+    const q = auditSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (a.event_type || '').toLowerCase().includes(q) ||
+      (a.actor_email || '').toLowerCase().includes(q) ||
+      (a.org_name || '').toLowerCase().includes(q) ||
+      JSON.stringify(a.details || {}).toLowerCase().includes(q)
     );
   });
 
@@ -340,13 +543,37 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
           </div>
         )}
 
+        {/* Critical Security Warning if default Super Admin password is still active */}
+        {securityStatus?.checks?.usingDefaultSuperAdminPassword && (
+          <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-800 dark:text-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-xs">
+              <ShieldAlert className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+              <div>
+                <div className="font-extrabold">Güvenlik Uyarısı: Varsayılan Süper Admin Şifresi Aktif!</div>
+                <div className="opacity-90 mt-0.5">
+                  Süper Admin hesaplarından birinde varsayılan şifre kullanılıyor. Canlı ortam güvenliği için lütfen hemen güçlü bir şifreyle değiştirin.
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('/account')}
+              className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-extrabold hover:bg-rose-700 shrink-0 self-start sm:self-center"
+            >
+              Şifreyi Değiştir
+            </button>
+          </div>
+        )}
+
         {/* Mobile Colorful Square Navigation Grid */}
-        <div className="grid grid-cols-2 gap-2.5 sm:hidden">
+        <div className="grid grid-cols-3 gap-2 sm:hidden">
           {[
             { id: 'orgs', label: `Firmalar (${orgs.length})`, icon: Building2, grad: 'from-rose-500 to-pink-600' },
             { id: 'orders', label: `Ödemeler${pendingOrders.length > 0 ? ` (${pendingOrders.length})` : ''}`, icon: CreditCard, grad: 'from-violet-600 to-indigo-600' },
+            { id: 'users', label: `Kullanıcı (${platformUsers.length})`, icon: Users, grad: 'from-cyan-500 to-blue-600' },
             { id: 'plans', label: 'Paket & Fiyat', icon: Package, grad: 'from-emerald-500 to-teal-600' },
-            { id: 'gateway', label: 'Ödeme, SMTP & API', icon: Settings, grad: 'from-amber-500 to-orange-600' },
+            { id: 'gateway', label: 'Ödeme & API', icon: Settings, grad: 'from-amber-500 to-orange-600' },
+            { id: 'security', label: 'Güvenlik', icon: ShieldCheck, grad: 'from-slate-700 to-slate-900' },
           ].map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -354,15 +581,18 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id)}
-                className={`p-3.5 rounded-2xl bg-gradient-to-br ${item.grad} text-white flex flex-col items-center justify-center gap-1.5 shadow-md transition-all active:scale-95 ${
+                onClick={() => {
+                  setTab(item.id);
+                  if (item.id === 'security' && serverLogs.length === 0) loadServerLogs();
+                }}
+                className={`p-3 rounded-2xl bg-gradient-to-br ${item.grad} text-white flex flex-col items-center justify-center gap-1 shadow-md transition-all active:scale-95 ${
                   active ? 'ring-4 ring-action/40 dark:ring-white/80' : 'opacity-90'
                 }`}
               >
-                <span className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center">
-                  <Icon className="w-5 h-5" />
+                <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
+                  <Icon className="w-4 h-4" />
                 </span>
-                <span className="text-xs font-extrabold text-center">{item.label}</span>
+                <span className="text-[11px] font-extrabold text-center leading-tight">{item.label}</span>
               </button>
             );
           })}
@@ -371,10 +601,12 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
         {/* Desktop Navigation Tabs */}
         <div className="hidden sm:flex flex-wrap items-center gap-2 border-b border-border dark:border-border-dark pb-3">
           {[
-            { id: 'orgs', label: `Firmalar & Abonelikler (${orgs.length})`, icon: Building2 },
-            { id: 'orders', label: `Ödeme & Havale Onayları${pendingOrders.length > 0 ? ` (${pendingOrders.length} Bekleyen)` : ''}`, icon: CreditCard },
-            { id: 'plans', label: 'Paketler & Fiyat Yönetimi', icon: Package },
+            { id: 'orgs', label: `Firmalar (${orgs.length})`, icon: Building2 },
+            { id: 'orders', label: `Ödeme & Havale${pendingOrders.length > 0 ? ` (${pendingOrders.length} Bekleyen)` : ''}`, icon: CreditCard },
+            { id: 'users', label: `Kullanıcılar (${platformUsers.length})`, icon: Users },
+            { id: 'plans', label: 'Paket & Fiyat', icon: Package },
             { id: 'gateway', label: 'Ödeme, SMTP & Google', icon: Settings },
+            { id: 'security', label: 'Güvenlik & Denetim', icon: ShieldCheck },
           ].map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -382,7 +614,10 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id)}
+                onClick={() => {
+                  setTab(item.id);
+                  if (item.id === 'security' && serverLogs.length === 0) loadServerLogs();
+                }}
                 className={`px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 transition-all ${
                   active
                     ? 'bg-action text-white shadow'
@@ -399,7 +634,7 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
         {/* TAB 1: ORGANISATIONS & QUOTAS */}
         {tab === 'orgs' && (
           <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="relative flex-1 max-w-md">
                 <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -409,6 +644,27 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
                   placeholder="Kurum adı, slug, sahip e-posta veya domain ara..."
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-card dark:bg-card-dark border border-border dark:border-border-dark text-sm"
                 />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={orgPlanFilter}
+                  onChange={(e) => setOrgPlanFilter(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs font-bold"
+                >
+                  <option value="all">Tüm Paketler</option>
+                  <option value="team">Ekip (Ücretsiz)</option>
+                  <option value="enterprise">Kurumsal</option>
+                </select>
+                <select
+                  value={orgStatusFilter}
+                  onChange={(e) => setOrgStatusFilter(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs font-bold"
+                >
+                  <option value="all">Tüm Durumlar</option>
+                  <option value="active">Aktif</option>
+                  <option value="pending_payment">Ödeme Bekliyor</option>
+                  <option value="suspended">Askıda</option>
+                </select>
               </div>
             </div>
 
@@ -471,13 +727,34 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openAssignModal(org)}
-                          className="px-3 py-1.5 rounded-xl bg-action text-white font-bold hover:opacity-90"
-                        >
-                          Paket / Durum Ata
-                        </button>
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openInspectOrg(org)}
+                            className="px-2.5 py-1.5 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark font-bold hover:border-action inline-flex items-center gap-1"
+                            title="Detaylar, Kullanıcılar ve Düzenleme"
+                          >
+                            <Eye className="w-3.5 h-3.5" /> Detay
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleQuickToggleOrgStatus(org)}
+                            className={`px-2.5 py-1.5 rounded-xl font-bold inline-flex items-center gap-1 ${
+                              org.planStatus === 'suspended'
+                                ? 'bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25'
+                                : 'bg-amber-500/15 text-amber-600 hover:bg-amber-500/25'
+                            }`}
+                          >
+                            <Lock className="w-3 h-3" /> {org.planStatus === 'suspended' ? 'Aktif Et' : 'Askıya Al'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openAssignModal(org)}
+                            className="px-3 py-1.5 rounded-xl bg-action text-white font-bold hover:opacity-90"
+                          >
+                            Paket Ata
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1040,7 +1317,483 @@ export function SuperAdminPanel({ apiCall, showAlert, onNavigate, onLogout, curr
             </div>
           </form>
         )}
+
+        {/* TAB 5: PLATFORM USERS & ACCESS CONTROL */}
+        {tab === 'users' && (
+          <div className="space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="relative flex-1 max-w-md">
+                <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="E-posta, kurum adı veya slug ara..."
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-card dark:bg-card-dark border border-border dark:border-border-dark text-sm"
+                />
+              </div>
+              <select
+                value={userRoleFilter}
+                onChange={(e) => setUserRoleFilter(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs font-bold self-start md:self-auto"
+              >
+                <option value="all">Tüm Roller ({platformUsers.length})</option>
+                <option value="super_admin">Süper Admin</option>
+                <option value="owner">Kurum Yöneticisi (Owner)</option>
+                <option value="member">Çalışan (Member)</option>
+              </select>
+            </div>
+
+            <div className="bg-card dark:bg-card-dark rounded-2xl border border-border dark:border-border-dark overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-surface dark:bg-surface-dark text-text-muted border-b border-border dark:border-border-dark">
+                  <tr>
+                    <th className="px-4 py-3 font-bold">Kullanıcı</th>
+                    <th className="px-4 py-3 font-bold">Kurum</th>
+                    <th className="px-4 py-3 font-bold">Yetki &amp; Doğrulama</th>
+                    <th className="px-4 py-3 font-bold">Kart</th>
+                    <th className="px-4 py-3 font-bold text-right">Güvenlik İşlemleri</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border dark:divide-border-dark">
+                  {filteredUsers.map((usr) => {
+                    const isSelf = currentUserEmail && usr.email === currentUserEmail.toLowerCase();
+                    return (
+                      <tr key={usr.id} className="hover:bg-surface/40 dark:hover:bg-surface-dark/40">
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-sm flex items-center gap-1.5">
+                            <span>{usr.email}</span>
+                            {isSelf && <span className="px-1.5 py-0.5 rounded bg-action/15 text-action text-[10px] font-extrabold">Siz</span>}
+                          </div>
+                          <div className="text-[10px] text-text-muted">Kayıt: {new Date(usr.created_at).toLocaleDateString('tr-TR')}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          {usr.org_name ? (
+                            <>
+                              <div className="font-bold">{usr.org_name}</div>
+                              <div className="text-[10px] text-text-muted font-mono">/{usr.org_slug}</div>
+                            </>
+                          ) : (
+                            <span className="text-text-muted">Platform</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {usr.is_super_admin === 1 && (
+                              <span className="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-400 text-[10px] font-extrabold">
+                                Süper Admin
+                              </span>
+                            )}
+                            <span className="px-2 py-0.5 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-[10px] font-bold">
+                              {usr.role === 'owner' ? 'Yönetici' : usr.role === 'super_admin' ? 'Sistem' : 'Üye'}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              usr.email_verified ? 'bg-emerald-500/15 text-emerald-600' : 'bg-amber-500/15 text-amber-600'
+                            }`}>
+                              {usr.email_verified ? 'Onaylı' : 'Onaysız'}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 font-bold">{usr.card_count || 0}</td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            {!usr.email_verified && (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdatePlatformUser(usr.id, { emailVerified: true }, `${usr.email} e-postası onaylandı.`)}
+                                className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-600 font-bold hover:bg-emerald-500/25"
+                              >
+                                Onayla
+                              </button>
+                            )}
+                            {!isSelf && (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdatePlatformUser(
+                                  usr.id,
+                                  { isSuperAdmin: usr.is_super_admin !== 1 },
+                                  usr.is_super_admin === 1 ? 'Süper Admin yetkisi kaldırıldı.' : 'Süper Admin yetkisi verildi.'
+                                )}
+                                className="px-2.5 py-1.5 rounded-lg bg-purple-500/15 text-purple-600 dark:text-purple-300 font-bold hover:bg-purple-500/25"
+                              >
+                                {usr.is_super_admin === 1 ? 'SA Kaldır' : 'SA Yap'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setResetUserModal(usr);
+                                setResetPasswordInput('');
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-surface dark:bg-surface-dark border border-border dark:border-border-dark font-bold hover:border-action inline-flex items-center gap-1"
+                            >
+                              <Key className="w-3 h-3" /> Şifre / Oturum
+                            </button>
+                            {!isSelf && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePlatformUser(usr)}
+                                className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-600 font-bold hover:bg-rose-500/25 inline-flex items-center gap-1"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 6: SECURITY POSTURE, AUDIT LOG & RUNTIME LOGS */}
+        {tab === 'security' && (
+          <div className="space-y-6">
+            {/* Security Posture Grid */}
+            {securityStatus && (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <div className="lg:col-span-2 bg-card dark:bg-card-dark rounded-2xl border border-border dark:border-border-dark p-5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-extrabold flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                      <span>Güvenlik Kalkanı &amp; Uyumluluk Kontrolleri</span>
+                    </h2>
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-600 text-[11px] font-extrabold">
+                      {securityStatus.metrics?.envMode === 'production' ? 'Production Modu' : 'Development Modu'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    {[
+                      { label: 'JWT İmza Gücü (≥ 32 karakter)', ok: securityStatus.checks.jwtSecretStrong },
+                      { label: 'AES-256-GCM Secret Şifreleme (At-Rest)', ok: securityStatus.checks.encryptionAtRestActive },
+                      { label: 'SSRF Webhook Koruması (IP/DNS Filtresi)', ok: securityStatus.checks.ssrfGuardActive },
+                      { label: 'Canlı DB RBAC & Token İptali (tv)', ok: securityStatus.checks.strictDbRbacActive },
+                      { label: 'CSRF & Rate Limiter Koruması', ok: securityStatus.checks.csrfProtectionActive },
+                      { label: 'Varsayılan Süper Admin Şifresi Değiştirildi', ok: !securityStatus.checks.usingDefaultSuperAdminPassword },
+                      { label: 'Ayrılmış DATA_ENCRYPTION_KEY Tanımlı', ok: securityStatus.checks.encryptionKeyDedicated, optional: true },
+                      { label: 'SMTP / Brevo Mail Servisi Aktif', ok: securityStatus.checks.smtpConfigured, optional: true },
+                    ].map((chk, idx) => (
+                      <div key={idx} className="p-3 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark flex items-center justify-between gap-2">
+                        <span className="font-semibold">{chk.label}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
+                          chk.ok
+                            ? 'bg-emerald-500/15 text-emerald-600'
+                            : chk.optional
+                            ? 'bg-amber-500/15 text-amber-600'
+                            : 'bg-rose-500/15 text-rose-600'
+                        }`}>
+                          {chk.ok ? 'AKTİF' : chk.optional ? 'ÖNERİLEN' : 'UYARI'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-card dark:bg-card-dark rounded-2xl border border-border dark:border-border-dark p-5 space-y-3">
+                  <h2 className="text-base font-extrabold flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-action" />
+                    <span>Sistem Sağlığı</span>
+                  </h2>
+                  <div className="space-y-2 text-xs">
+                    <div className="flex justify-between py-1.5 border-b border-border dark:border-border-dark">
+                      <span className="text-text-muted">Veritabanı Boyutu</span>
+                      <span className="font-mono font-bold">{((securityStatus.metrics?.dbSizeBytes || 0) / 1024).toFixed(1)} KB</span>
+                    </div>
+                    <div className="flex justify-between py-1.5 border-b border-border dark:border-border-dark">
+                      <span className="text-text-muted">Çalışma Süresi (Uptime)</span>
+                      <span className="font-mono font-bold">{Math.floor((securityStatus.metrics?.uptimeSeconds || 0) / 60)} dk</span>
+                    </div>
+                    <div className="flex justify-between py-1.5 border-b border-border dark:border-border-dark">
+                      <span className="text-text-muted">Node.js Sürümü</span>
+                      <span className="font-mono font-bold">{securityStatus.metrics?.nodeVersion}</span>
+                    </div>
+                    <div className="flex justify-between py-1.5 border-b border-border dark:border-border-dark">
+                      <span className="text-text-muted">Toplam Kullanıcı / Lead</span>
+                      <span className="font-bold">{securityStatus.metrics?.userCount} / {securityStatus.metrics?.leadCount}</span>
+                    </div>
+                    <div className="flex justify-between py-1.5">
+                      <span className="text-text-muted">Denetim (Audit) Kaydı</span>
+                      <span className="font-bold">{securityStatus.metrics?.auditCount}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Audit Log Viewer */}
+            <div className="bg-card dark:bg-card-dark rounded-2xl border border-border dark:border-border-dark p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-extrabold">Denetim Kayıtları (Audit Log)</h2>
+                  <p className="text-xs text-text-muted">Platformdaki kritik yönetici işlemleri, yetki değişiklikleri ve şifre olayları.</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="search"
+                    value={auditSearch}
+                    onChange={(e) => setAuditSearch(e.target.value)}
+                    placeholder="Olay, e-posta veya kurum ara..."
+                    className="px-3 py-1.5 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs"
+                  />
+                  <select
+                    value={auditTypeFilter}
+                    onChange={(e) => setAuditTypeFilter(e.target.value)}
+                    className="px-3 py-1.5 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-bold"
+                  >
+                    <option value="">Tüm Olaylar</option>
+                    <option value="super_admin.">Süper Admin İşlemleri</option>
+                    <option value="admin.">Kurum Yöneticisi</option>
+                    <option value="auth.">Kimlik / Şifre</option>
+                  </select>
+                </div>
+              </div>
+              <div className="overflow-x-auto rounded-xl border border-border dark:border-border-dark max-h-80 overflow-y-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-surface dark:bg-surface-dark text-text-muted sticky top-0">
+                    <tr>
+                      <th className="px-3 py-2 font-bold">Tarih</th>
+                      <th className="px-3 py-2 font-bold">Olay</th>
+                      <th className="px-3 py-2 font-bold">Yapan</th>
+                      <th className="px-3 py-2 font-bold">Kurum</th>
+                      <th className="px-3 py-2 font-bold">Detay</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border dark:divide-border-dark">
+                    {filteredAuditLogs.slice(0, 80).map((a) => (
+                      <tr key={a.id}>
+                        <td className="px-3 py-2 whitespace-nowrap text-text-muted">{new Date(a.created_at).toLocaleString('tr-TR')}</td>
+                        <td className="px-3 py-2 font-mono font-bold text-action">{a.event_type}</td>
+                        <td className="px-3 py-2">{a.actor_email || 'Sistem'}</td>
+                        <td className="px-3 py-2">{a.org_name || '—'}</td>
+                        <td className="px-3 py-2 font-mono text-[10px] text-text-muted max-w-xs truncate" title={JSON.stringify(a.details)}>
+                          {JSON.stringify(a.details)}
+                        </td>
+                      </tr>
+                    ))}
+                    {filteredAuditLogs.length === 0 && (
+                      <tr><td colSpan="5" className="px-3 py-6 text-center text-text-muted">Denetim kaydı bulunamadı.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Sanitized Server Runtime Logs */}
+            <div className="bg-card dark:bg-card-dark rounded-2xl border border-border dark:border-border-dark p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold">Sunucu Çalışma Logları (Maskelenmiş)</h2>
+                  <p className="text-xs text-text-muted">Yalnızca Süper Admin erişimine açık son 100 log satırı (secret değerleri gizlenir).</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={loadServerLogs}
+                  disabled={loadingLogs}
+                  className="px-3.5 py-1.5 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-bold inline-flex items-center gap-1.5 hover:border-action"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingLogs ? 'animate-spin' : ''}`} /> Yenile
+                </button>
+              </div>
+              <pre className="p-3.5 rounded-xl bg-slate-950 text-emerald-300 text-[11px] font-mono overflow-x-auto max-h-64 leading-relaxed">
+                {serverLogs.length > 0 ? serverLogs.join('\n') : 'Henüz log yüklenmedi veya kayıt yok.'}
+              </pre>
+            </div>
+          </div>
+        )}
       </main>
+
+      {/* Inspect / Edit / Delete Org Modal */}
+      {inspectOrg && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-card dark:bg-card-dark w-full max-w-2xl rounded-2xl border border-border dark:border-border-dark p-6 space-y-5 shadow-2xl my-8">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-extrabold text-base flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-action" />
+                  <span>{inspectOrg.name} — Kurum Yönetimi</span>
+                </h3>
+                <div className="text-[11px] text-text-muted font-mono">/{inspectOrg.slug}</div>
+              </div>
+              <button type="button" onClick={() => setInspectOrg(null)} className="text-text-muted hover:text-text-primary">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {loadingInspect ? (
+              <div className="py-8 text-center text-xs text-text-muted">Kurum detayları yükleniyor...</div>
+            ) : (
+              <>
+                {inspectData && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+                    <div className="p-3 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark">
+                      <div className="text-[10px] text-text-muted font-bold">Kullanıcı</div>
+                      <div className="text-lg font-black">{inspectData.users?.length || 0}</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark">
+                      <div className="text-[10px] text-text-muted font-bold">Kartvizit</div>
+                      <div className="text-lg font-black">{inspectData.organisation?.cardCount || 0}</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark">
+                      <div className="text-[10px] text-text-muted font-bold">Şube</div>
+                      <div className="text-lg font-black">{inspectData.organisation?.branchCount || 0}</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark">
+                      <div className="text-[10px] text-text-muted font-bold">Lead Kaydı</div>
+                      <div className="text-lg font-black">{inspectData.organisation?.leadsCount || 0}</div>
+                    </div>
+                  </div>
+                )}
+
+                <form onSubmit={handleSaveOrgEdit} className="space-y-3 border-t border-border dark:border-border-dark pt-4">
+                  <div className="text-xs font-extrabold flex items-center gap-1.5">
+                    <Edit3 className="w-3.5 h-3.5 text-action" /> Kurum Kimliği &amp; Domain Düzenle
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold mb-1">Kurum Adı</label>
+                      <input
+                        type="text"
+                        value={orgEditForm.name}
+                        onChange={(e) => setOrgEditForm((f) => ({ ...f, name: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold mb-1">Slug</label>
+                      <input
+                        type="text"
+                        value={orgEditForm.slug}
+                        onChange={(e) => setOrgEditForm((f) => ({ ...f, slug: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold mb-1">Özel Alan Adı (CNAME)</label>
+                      <input
+                        type="text"
+                        value={orgEditForm.customDomain}
+                        onChange={(e) => setOrgEditForm((f) => ({ ...f, customDomain: e.target.value }))}
+                        placeholder="kart.firma.com"
+                        className="w-full px-3 py-2 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold mb-1">Durum</label>
+                      <select
+                        value={orgEditForm.planStatus}
+                        onChange={(e) => setOrgEditForm((f) => ({ ...f, planStatus: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs"
+                      >
+                        <option value="active">Aktif</option>
+                        <option value="pending_payment">Ödeme Bekliyor</option>
+                        <option value="suspended">Askıda</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <button type="submit" disabled={savingOrgEdit} className="px-4 py-2 rounded-xl bg-action text-white text-xs font-extrabold">
+                      {savingOrgEdit ? 'Kaydediliyor...' : 'Değişiklikleri Kaydet'}
+                    </button>
+                  </div>
+                </form>
+
+                {inspectData?.users?.length > 0 && (
+                  <div className="border-t border-border dark:border-border-dark pt-3 space-y-2">
+                    <div className="text-xs font-extrabold">Kurum Kullanıcıları</div>
+                    <div className="max-h-32 overflow-y-auto divide-y divide-border dark:divide-border-dark rounded-xl border border-border dark:border-border-dark text-xs">
+                      {inspectData.users.map((u) => (
+                        <div key={u.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                          <span className="font-medium truncate">{u.email}</span>
+                          <span className="px-2 py-0.5 rounded bg-surface dark:bg-surface-dark text-[10px] font-bold shrink-0">{u.role}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Danger Zone: Safe Org Delete */}
+                <div className="p-4 rounded-xl bg-rose-500/5 border border-rose-500/25 space-y-2.5">
+                  <div className="text-xs font-extrabold text-rose-600 flex items-center gap-1.5">
+                    <AlertCircle className="w-4 h-4" /> Kurumu Kalıcı Olarak Sil
+                  </div>
+                  <p className="text-[11px] text-text-muted">
+                    Tüm kullanıcılar, kartvizitler, şubeler ve lead kayıtları kalıcı olarak silinir. Onaylamak için kurum slug adresini (<code className="font-mono font-bold text-rose-600">{inspectOrg.slug}</code>) yazın:
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={deleteConfirmSlug}
+                      onChange={(e) => setDeleteConfirmSlug(e.target.value)}
+                      placeholder={inspectOrg.slug}
+                      className="flex-1 px-3 py-2 rounded-xl bg-card dark:bg-card-dark border border-rose-500/30 text-xs font-mono"
+                    />
+                    <button
+                      type="button"
+                      disabled={deletingOrg || deleteConfirmSlug !== inspectOrg.slug}
+                      onClick={handleDeleteOrg}
+                      className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-extrabold disabled:opacity-40 inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> {deletingOrg ? 'Siliniyor...' : 'Kurumu Sil'}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Platform User Password Reset / Session Revoke Modal */}
+      {resetUserModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-card dark:bg-card-dark w-full max-w-md rounded-2xl border border-border dark:border-border-dark p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="font-extrabold text-base">Güvenlik İşlemi — {resetUserModal.email}</h3>
+              <button type="button" onClick={() => setResetUserModal(null)} className="text-text-muted hover:text-text-primary">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleResetPlatformUserPassword} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold mb-1">Yeni Geçici Şifre Ata (En az 8 karakter)</label>
+                <input
+                  type="text"
+                  value={resetPasswordInput}
+                  onChange={(e) => setResetPasswordInput(e.target.value)}
+                  placeholder="Yeni güçlü şifre..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-sm font-mono"
+                />
+                <p className="text-[11px] text-text-muted mt-1">
+                  Şifre atandığında kullanıcının tüm açık JWT oturumları anında iptal edilir.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border dark:border-border-dark">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await handleUpdatePlatformUser(resetUserModal.id, { revokeSessions: true }, `${resetUserModal.email} oturumları iptal edildi.`);
+                    if (ok) setResetUserModal(null);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-bold"
+                >
+                  Yalnızca Oturumları Kes
+                </button>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setResetUserModal(null)} className="px-4 py-2 rounded-xl text-xs font-bold">
+                    İptal
+                  </button>
+                  <button type="submit" disabled={savingUserAction} className="px-4 py-2 rounded-xl bg-action text-white text-xs font-extrabold">
+                    {savingUserAction ? 'Kaydediliyor...' : 'Şifreyi Sıfırla'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Assign Org Plan Modal */}
       {assignOrg && (

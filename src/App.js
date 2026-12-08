@@ -5693,12 +5693,53 @@ function UserManagementView({ apiCall, userRole, onBack, showAlert, showConfirm 
   // Set when an invitation was created but no email was sent, so the link can be copied
   const [createdInviteUrl, setCreatedInviteUrl] = useState(null);
   const [copiedInvitationId, setCopiedInvitationId] = useState(null);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [passwordResetTarget, setPasswordResetTarget] = useState(null);
+  const [tempPasswordInput, setTempPasswordInput] = useState('');
+  const [isResettingPassword, setIsResettingPassword] = useState(false);
+
+  const fetchAuditLogs = async () => {
+    try {
+      const res = await apiCall(`${API_ENDPOINT}/admin/audit-logs`);
+      if (res.ok) {
+        const rows = await res.json();
+        setAuditLogs(Array.isArray(rows) ? rows : []);
+      }
+    } catch (e) {}
+  };
 
   useEffect(() => {
     fetchCurrentUser();
     fetchUsers();
     fetchInvitations();
+    fetchAuditLogs();
   }, []);
+
+  const handleResetUserPassword = async (e) => {
+    e.preventDefault();
+    if (!passwordResetTarget || tempPasswordInput.length < 8) {
+      if (showAlert) showAlert('Yeni şifre en az 8 karakter olmalıdır.', 'error');
+      return;
+    }
+    setIsResettingPassword(true);
+    try {
+      const res = await apiCall(`${API_ENDPOINT}/admin/users/${passwordResetTarget.id}/password`, {
+        method: 'PATCH',
+        body: JSON.stringify({ newPassword: tempPasswordInput }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) {
+        if (showAlert) showAlert(`${passwordResetTarget.email} için yeni geçici şifre atandı ve aktif oturumları kapatıldı.`, 'success');
+        setPasswordResetTarget(null);
+        setTempPasswordInput('');
+        fetchAuditLogs();
+      } else if (showAlert) {
+        showAlert(json.error || 'Şifre güncellenemedi.', 'error');
+      }
+    } finally {
+      setIsResettingPassword(false);
+    }
+  };
 
   const fetchCurrentUser = async () => {
     try {
@@ -6028,6 +6069,16 @@ function UserManagementView({ apiCall, userRole, onBack, showAlert, showConfirm 
                                     Üye
                                   </span>
                                 )}
+                                <span className={`inline-flex items-center px-2 py-0.5 rounded-badge text-[11px] font-bold ${
+                                  user.email_verified ? 'bg-emerald-500/15 text-emerald-600' : 'bg-amber-500/15 text-amber-600'
+                                }`}>
+                                  {user.email_verified ? 'E-posta Onaylı' : 'Onaysız'}
+                                </span>
+                                {user.card_count !== undefined && (
+                                  <span className="text-xs px-2 py-0.5 rounded-badge bg-surface dark:bg-surface-dark border border-border dark:border-border-dark font-semibold">
+                                    {user.card_count} Kartvizit
+                                  </span>
+                                )}
                                 <span>Katılım: {new Date(user.created_at).toLocaleDateString('tr-TR')}</span>
                               </div>
                             </div>
@@ -6060,6 +6111,15 @@ function UserManagementView({ apiCall, userRole, onBack, showAlert, showConfirm 
                                 className="px-3 py-1.5 text-sm bg-surface dark:bg-surface-dark text-text-primary dark:text-text-secondary-dark rounded-button hover:bg-surface dark:hover:bg-surface-dark flex items-center gap-1"
                               >
                                 <Edit3 className="w-3 h-3" /> Rol Değiştir
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setPasswordResetTarget(user);
+                                  setTempPasswordInput('');
+                                }}
+                                className="px-3 py-1.5 text-sm bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-text-primary dark:text-text-secondary-dark rounded-button hover:border-action flex items-center gap-1"
+                              >
+                                <Lock className="w-3 h-3" /> Şifre Ata
                               </button>
                               <button
                                 onClick={() => handleRemoveUser(user.id, user.email)}
@@ -6162,9 +6222,117 @@ function UserManagementView({ apiCall, userRole, onBack, showAlert, showConfirm 
                 )}
               </div>
             </div>
+
+            {/* Scoped Organization Security & Audit History */}
+            <div className="bg-card dark:bg-card-dark rounded-input shadow-sm border border-border dark:border-border-dark overflow-hidden">
+              <div className="p-4 sm:p-6 border-b border-border dark:border-border-dark flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base sm:text-lg font-semibold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-action" />
+                    <span>Kurum Güvenlik &amp; İşlem Geçmişi</span>
+                  </h2>
+                  <p className="text-xs sm:text-sm text-text-secondary dark:text-text-muted-dark mt-0.5">
+                    Kurumunuza ait kullanıcı, rol ve şifre değişikliklerinin denetim kayıtları
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={fetchAuditLogs}
+                  className="px-3 py-1.5 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-bold flex items-center gap-1 hover:border-action shrink-0"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> Yenile
+                </button>
+              </div>
+              <div className="divide-y divide-border dark:divide-border-dark max-h-72 overflow-y-auto">
+                {auditLogs.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-text-muted dark:text-text-muted-dark">
+                    Henüz denetim kaydı bulunmuyor.
+                  </div>
+                ) : (
+                  auditLogs.slice(0, 25).map((logRow) => (
+                    <div key={logRow.id} className="px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <span className="font-mono font-bold text-action">{logRow.event_type}</span>
+                        <span className="text-text-muted mx-2">•</span>
+                        <span className="text-text-secondary dark:text-text-secondary-dark">{logRow.actor_email || 'Sistem'}</span>
+                        {logRow.details?.email && (
+                          <span className="text-text-muted ml-2">({logRow.details.email})</span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-text-muted whitespace-nowrap">
+                        {new Date(logRow.created_at).toLocaleString('tr-TR')}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
           </div>
         )}
       </div>
+
+      {/* Owner Temporary Password Reset Modal */}
+      {passwordResetTarget && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-card dark:bg-card-dark rounded-card shadow-xl max-w-md w-full p-6 space-y-4">
+            <h3 className="text-lg font-bold text-text-primary dark:text-text-primary-dark">
+              Geçici Şifre Ata — {passwordResetTarget.email}
+            </h3>
+            <p className="text-xs text-text-muted dark:text-text-muted-dark">
+              Yeni şifre atandığında kullanıcının mevcut açık oturumları güvenlik nedeniyle anında sonlandırılır.
+            </p>
+            <form onSubmit={handleResetUserPassword} className="space-y-4">
+              <div>
+                <label className="text-xs font-bold text-text-secondary dark:text-text-secondary-dark mb-1.5 block">
+                  Yeni Şifre (En az 8 karakter)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={tempPasswordInput}
+                    onChange={(e) => setTempPasswordInput(e.target.value)}
+                    placeholder="En az 8 karakter..."
+                    className="flex-1 px-3.5 py-2.5 rounded-input border border-border dark:border-border-dark bg-input-bg dark:bg-input-bg-dark text-sm font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#';
+                      let pw = '';
+                      for (let i = 0; i < 12; i += 1) {
+                        pw += chars[Math.floor(Math.random() * chars.length)];
+                      }
+                      setTempPasswordInput(pw);
+                    }}
+                    className="px-3 py-2 rounded-input bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-bold hover:border-action shrink-0"
+                  >
+                    Oluştur
+                  </button>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPasswordResetTarget(null);
+                    setTempPasswordInput('');
+                  }}
+                  className="px-4 py-2 rounded-button text-xs font-bold text-text-secondary"
+                >
+                  İptal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isResettingPassword || tempPasswordInput.length < 8}
+                  className="px-5 py-2 rounded-button bg-action text-white text-xs font-bold disabled:opacity-50"
+                >
+                  {isResettingPassword ? 'Kaydediliyor...' : 'Şifreyi Güncelle'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Create User Modal */}
       {showCreateUserModal && (

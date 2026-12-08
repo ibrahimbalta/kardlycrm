@@ -18,6 +18,7 @@ const bcrypt = require('bcrypt');
 const nodemailer = require('nodemailer');
 const util = require('util');
 const nodeCrypto = require('crypto');
+const net = require('net');
 const dnsPromises = require('dns').promises;
 const { execSync } = require('child_process');
 const sharp = require('sharp');
@@ -116,6 +117,118 @@ function getRequestOrigin(req) {
   const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'https').toString().split(',')[0].trim();
   if (rawHost) return `${proto}://${rawHost}`;
   return APP_URL;
+}
+
+// AES-256-GCM encryption for sensitive platform secrets at rest
+function getSecretEncryptionKey() {
+  const rawKey = process.env.DATA_ENCRYPTION_KEY || JWT_SECRET;
+  return nodeCrypto.createHash('sha256').update(String(rawKey)).digest();
+}
+
+function encryptSecret(plaintext) {
+  const str = String(plaintext ?? '');
+  if (!str) return '';
+  if (str.startsWith('enc:v1:')) return str;
+  const iv = nodeCrypto.randomBytes(12);
+  const cipher = nodeCrypto.createCipheriv('aes-256-gcm', getSecretEncryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(str, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `enc:v1:${iv.toString('hex')}:${tag.toString('hex')}:${encrypted.toString('hex')}`;
+}
+
+function decryptSecret(stored) {
+  const str = String(stored ?? '').trim();
+  if (!str) return '';
+  if (!str.startsWith('enc:v1:')) return str; // Backward-compatible legacy plaintext fallback
+  const parts = str.split(':');
+  if (parts.length !== 5) return '';
+  try {
+    const iv = Buffer.from(parts[2], 'hex');
+    const tag = Buffer.from(parts[3], 'hex');
+    const data = Buffer.from(parts[4], 'hex');
+    const decipher = nodeCrypto.createDecipheriv('aes-256-gcm', getSecretEncryptionKey(), iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+  } catch (err) {
+    console.error('[SECURITY] Failed to decrypt stored platform secret:', err.message);
+    return '';
+  }
+}
+
+// SSRF protection for outgoing webhook URLs (blocks loopback, private, link-local & cloud metadata IPs)
+function isPrivateOrReservedIp(ipRaw) {
+  if (!ipRaw || typeof ipRaw !== 'string') return true;
+  let ip = ipRaw.trim().toLowerCase();
+  if (ip.startsWith('::ffff:')) ip = ip.slice(7);
+  const version = net.isIP(ip);
+  if (!version) return true;
+  if (version === 4) {
+    const octets = ip.split('.').map(Number);
+    if (octets.length !== 4 || octets.some((o) => Number.isNaN(o))) return true;
+    const [a, b] = octets;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true; // link-local / cloud metadata 169.254.169.254
+    if (a === 172 && b >= 16 && b <= 31) return true; // private 172.16.0.0/12
+    if (a === 192 && b === 168) return true; // private 192.168.0.0/16
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
+    if (a >= 224) return true; // multicast/reserved
+    return false;
+  }
+  // IPv6 loopback, unspecified, ULA (fc00::/7 -> fc/fd), link-local (fe80::/10)
+  if (ip === '::' || ip === '::1') return true;
+  if (ip.startsWith('fc') || ip.startsWith('fd')) return true;
+  if (/^fe[89ab]/i.test(ip)) return true;
+  return false;
+}
+
+async function validatePublicWebhookUrl(rawUrl) {
+  const input = String(rawUrl || '').trim();
+  if (!input) return { ok: false, error: 'Webhook URL boş olamaz.' };
+  let parsed;
+  try {
+    parsed = new URL(input);
+  } catch {
+    return { ok: false, error: 'Geçersiz webhook URL formatı.' };
+  }
+  if (!['http:', 'https:'].includes(parsed.protocol)) {
+    return { ok: false, error: 'Yalnızca http veya https protokolleri desteklenir.' };
+  }
+  const host = (parsed.hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host === 'metadata.google.internal'
+  ) {
+    return { ok: false, error: 'Yerel veya dahili ağ adreslerine webhook gönderilemez (SSRF koruması).' };
+  }
+  if (net.isIP(host)) {
+    if (isPrivateOrReservedIp(host)) {
+      return { ok: false, error: 'Özel/yerel IP adreslerine webhook gönderilemez (SSRF koruması).' };
+    }
+    return { ok: true, url: parsed.toString() };
+  }
+  try {
+    const resolved = await dnsPromises.lookup(host, { all: true });
+    if (!Array.isArray(resolved) || resolved.length === 0) {
+      return { ok: false, error: 'Webhook alan adı DNS üzerinden çözümlenemedi.' };
+    }
+    if (resolved.some((r) => isPrivateOrReservedIp(r.address))) {
+      return { ok: false, error: 'Webhook alan adı dahili/özel IP adresine yönleniyor (SSRF koruması).' };
+    }
+    return { ok: true, url: parsed.toString() };
+  } catch {
+    return { ok: false, error: 'Webhook alan adı doğrulanamadı.' };
+  }
+}
+
+function redactLogLine(line) {
+  return String(line || '')
+    .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, '$1[REDACTED]')
+    .replace(/(password|secret|merchant_key|merchant_salt|api[-_]?key|token)\s*[:=]\s*["']?[^\s"',}]+["']?/gi, '$1=[REDACTED]')
+    .replace(/\b(xkeysib-[a-z0-9-]+|GOCSPX-[a-z0-9_-]+|re_[a-z0-9_-]+)\b/gi, '[REDACTED_SECRET]');
 }
 
 async function resolveOrgByHost(req, explicitHost = null) {
@@ -423,10 +536,13 @@ async function ensureEnterpriseSchema() {
   `);
   await dbRun("CREATE INDEX IF NOT EXISTS idx_branches_org ON organisation_branches (organisation_id)");
 
-  // Ensure users.is_super_admin exists for SaaS platform management
+  // Ensure users.is_super_admin and users.token_version exist for SaaS security
   const userCols = await dbAll("PRAGMA table_info(users)");
   if (!userCols.some((c) => c.name === 'is_super_admin')) {
     await dbRun("ALTER TABLE users ADD COLUMN is_super_admin INTEGER DEFAULT 0");
+  }
+  if (!userCols.some((c) => c.name === 'token_version')) {
+    await dbRun("ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 0");
   }
 
   // Subscription plans catalog table (manageable by Super Admin)
@@ -1115,25 +1231,31 @@ const requireAuth = (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
-    // Support both old format (admin: true) and new format (user_id, organisation_id, role)
-    if (decoded.user_id) {
-      req.user = {
-        id: decoded.user_id,
-        organisationId: decoded.organisation_id || null,
-        role: decoded.role || 'member'
-      };
-    } else if (decoded.admin) {
-      // Backward compatibility: if old JWT format, treat as admin
-      // This allows old tokens to still work during transition
-      req.user = {
-        id: null,
-        organisationId: null,
-        role: 'admin'
-      };
-    } else {
+    if (!decoded || !decoded.user_id) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
-    next();
+    db.get(
+      'SELECT id, email, organisation_id, role, is_super_admin, COALESCE(token_version, 0) AS token_version FROM users WHERE id = ?',
+      [decoded.user_id],
+      (err, row) => {
+        if (err) return next(err);
+        if (!row) {
+          return res.status(401).json({ error: 'Unauthorized' });
+        }
+        if (decoded.tv !== undefined && Number(decoded.tv) !== Number(row.token_version)) {
+          return res.status(401).json({ error: 'Session expired. Please sign in again.' });
+        }
+        req.user = {
+          id: row.id,
+          email: row.email,
+          organisationId: row.organisation_id || null,
+          role: row.role || 'member',
+          isSuperAdmin: row.is_super_admin === 1,
+          tokenVersion: Number(row.token_version || 0),
+        };
+        next();
+      }
+    );
   } catch (err) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
@@ -1570,7 +1692,8 @@ app.post('/api/setup/initialize', apiLimiter, csrfProtection, [
               {
                 user_id: userId,
                 organisation_id: orgId,
-                role: 'owner'
+                role: 'owner',
+                tv: 0
               },
               JWT_SECRET,
               { expiresIn: JWT_EXPIRES_IN }
@@ -1672,7 +1795,7 @@ app.post('/api/register', registerLimiter, csrfProtection, [
                 }
 
                 const token = jwt.sign(
-                  { user_id: userId, organisation_id: orgId, role: 'owner' },
+                  { user_id: userId, organisation_id: orgId, role: 'owner', tv: 0 },
                   JWT_SECRET,
                   { expiresIn: JWT_EXPIRES_IN }
                 );
@@ -1708,7 +1831,7 @@ app.post('/api/login', loginLimiter, [
     const { email, password } = req.body;
     
     // Look up user by email
-    db.get("SELECT id, email, password_hash, organisation_id, role, is_super_admin FROM users WHERE email = ?", [email.toLowerCase()], async (err, user) => {
+    db.get("SELECT id, email, password_hash, organisation_id, role, is_super_admin, COALESCE(token_version, 0) AS token_version FROM users WHERE email = ?", [email.toLowerCase()], async (err, user) => {
       if (err) {
         return next(err);
       }
@@ -1730,7 +1853,8 @@ app.post('/api/login', loginLimiter, [
           user_id: user.id,
           organisation_id: user.organisation_id,
           role: user.role,
-          is_super_admin: user.is_super_admin === 1
+          is_super_admin: user.is_super_admin === 1,
+          tv: Number(user.token_version || 0)
         },
         JWT_SECRET,
         { expiresIn: JWT_EXPIRES_IN }
@@ -1909,6 +2033,7 @@ app.get('/api/auth/google/callback', apiLimiter, async (req, res) => {
         organisation_id: user.organisation_id,
         role: user.role,
         is_super_admin: user.is_super_admin === 1,
+        tv: Number(user.token_version || 0),
       },
       JWT_SECRET,
       { expiresIn: JWT_EXPIRES_IN }
@@ -2664,7 +2789,7 @@ app.get('/api/cards/:identifier/preview.png', cardReadLimiter, [
 app.get('/api/cards/:orgSlug/:cardSlug', cardReadLimiter, [
   param('orgSlug').trim().matches(/^[a-z0-9-]+$/).withMessage('Invalid org slug'),
   param('cardSlug').trim().matches(/^[a-z0-9-]+$/).withMessage('Invalid card slug')
-], handleValidationErrors, (req, res, next) => {
+], handleValidationErrors, async (req, res, next) => {
   const orgSlug = req.params.orgSlug.toLowerCase();
   const cardSlug = req.params.cardSlug.toLowerCase();
   log(`[API] GET /api/cards/${orgSlug}/${cardSlug} - Request received`);
@@ -2756,7 +2881,7 @@ app.get('/api/cards/:slug', cardReadLimiter, [
 app.get('/api/admin/cards/:userId/:slug', apiLimiter, requireAuth, requireRole('owner'), [
   param('userId').isUUID().withMessage('Invalid userId'),
   slugValidation
-], handleValidationErrors, (req, res, next) => {
+], handleValidationErrors, async (req, res, next) => {
   const targetUserId = req.params.userId;
   const slug = req.params.slug.toLowerCase();
 
@@ -2793,7 +2918,7 @@ app.get('/api/admin/cards/:userId/:slug', apiLimiter, requireAuth, requireRole('
 // GET the signed-in user's own card (user-scoped, so it can't resolve another user's card with the same slug)
 app.get('/api/my/cards/:slug', apiLimiter, requireAuth, [
   slugValidation
-], handleValidationErrors, (req, res, next) => {
+], handleValidationErrors, async (req, res, next) => {
   const slug = req.params.slug.toLowerCase();
 
   db.get(
@@ -2817,7 +2942,7 @@ app.get('/api/my/cards/:slug', apiLimiter, requireAuth, [
 app.post('/api/cards/:slug', requireAuth, apiLimiter, csrfProtection, [
   slugValidation,
   ...cardDataValidation
-], handleValidationErrors, (req, res, next) => {
+], handleValidationErrors, async (req, res, next) => {
   const slug = req.params.slug.toLowerCase();
   
   // Sanitize and validate the data structure
@@ -3353,7 +3478,7 @@ app.post('/api/admin/settings', requireAuth, requireRole('owner'), apiLimiter, c
   body('allow_links_customisation').optional().isBoolean().withMessage('allow_links_customisation must be a boolean'),
   body('allow_privacy_customisation').optional().isBoolean().withMessage('allow_privacy_customisation must be a boolean'),
   body('allow_send_details_customisation').optional().isBoolean().withMessage('allow_send_details_customisation must be a boolean')
-], handleValidationErrors, (req, res, next) => {
+], handleValidationErrors, async (req, res, next) => {
   // Ensure user is authenticated and has organization
   if (!req.user.organisationId) {
     return res.status(401).json({ error: 'Unauthorized' });
@@ -3641,7 +3766,14 @@ app.post('/api/admin/settings', requireAuth, requireRole('owner'), apiLimiter, c
 
   if (lead_webhook_url !== undefined) {
     const rawWebhook = typeof lead_webhook_url === 'string' ? lead_webhook_url.trim().substring(0, 500) : '';
-    const safeWebhook = rawWebhook && validator.isURL(rawWebhook, { protocols: ['http', 'https'], require_tld: false }) ? rawWebhook : '';
+    let safeWebhook = '';
+    if (rawWebhook) {
+      const check = await validatePublicWebhookUrl(rawWebhook);
+      if (!check.ok) {
+        return res.status(400).json({ error: check.error });
+      }
+      safeWebhook = check.url;
+    }
     promises.push(dbRun(
       "INSERT INTO organisation_settings (organisation_id, key, value, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(organisation_id, key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
       [req.user.organisationId, 'lead_webhook_url', safeWebhook]
@@ -3786,14 +3918,18 @@ app.get('/api/admin/domain-status', requireAuth, requireRole('owner'), apiLimite
 
 // --- USER MANAGEMENT ENDPOINTS (Owners only) ---
 
-// GET All Users in Organization
+// GET All Users in Organization (with verification badge & card count)
 app.get('/api/admin/users', requireAuth, requireRole('owner'), apiLimiter, (req, res, next) => {
   if (!req.user.organisationId) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   
   db.all(
-    "SELECT id, email, role, created_at FROM users WHERE organisation_id = ? ORDER BY created_at DESC",
+    `SELECT u.id, u.email, u.role, u.email_verified, u.created_at,
+            (SELECT COUNT(*) FROM cards c WHERE c.user_id = u.id) AS card_count
+     FROM users u
+     WHERE u.organisation_id = ?
+     ORDER BY u.created_at DESC`,
     [req.user.organisationId],
     (err, rows) => {
       if (err) return next(err);
@@ -3848,6 +3984,7 @@ app.post('/api/admin/users', requireAuth, requireRole('owner'), apiLimiter, csrf
             [userId, email.toLowerCase(), passwordHash, req.user.organisationId, role, 0],
             (err) => {
               if (err) return next(err);
+              logAudit('admin.user_created', 'user', userId, { email: email.toLowerCase(), role }, req.user.id, req.user.organisationId).catch(() => {});
               res.json({ success: true, userId, email: email.toLowerCase(), role });
             }
           );
@@ -3861,7 +3998,7 @@ app.post('/api/admin/users', requireAuth, requireRole('owner'), apiLimiter, csrf
 app.patch('/api/admin/users/:userId', requireAuth, requireRole('owner'), apiLimiter, csrfProtection, [
   param('userId').isUUID().withMessage('Invalid user ID'),
   body('role').isIn(['owner', 'member']).withMessage('Role must be owner or member')
-], handleValidationErrors, (req, res, next) => {
+], handleValidationErrors, async (req, res, next) => {
   if (!req.user.organisationId) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
@@ -3875,7 +4012,7 @@ app.patch('/api/admin/users/:userId', requireAuth, requireRole('owner'), apiLimi
   }
   
   // Verify user is in same organization
-  db.get("SELECT id, role FROM users WHERE id = ? AND organisation_id = ?", [userId, req.user.organisationId], (err, user) => {
+  db.get("SELECT id, email, role FROM users WHERE id = ? AND organisation_id = ?", [userId, req.user.organisationId], (err, user) => {
     if (err) return next(err);
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
@@ -3892,6 +4029,7 @@ app.patch('/api/admin/users/:userId', requireAuth, requireRole('owner'), apiLimi
         // Update role
         db.run("UPDATE users SET role = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", [role, userId], (err) => {
           if (err) return next(err);
+          logAudit('admin.user_role_updated', 'user', userId, { email: user.email, fromRole: user.role, toRole: role }, req.user.id, req.user.organisationId).catch(() => {});
           res.json({ success: true });
         });
       });
@@ -3899,10 +4037,62 @@ app.patch('/api/admin/users/:userId', requireAuth, requireRole('owner'), apiLimi
       // Update role
       db.run("UPDATE users SET role = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", [role, userId], (err) => {
         if (err) return next(err);
+        logAudit('admin.user_role_updated', 'user', userId, { email: user.email, fromRole: user.role, toRole: role }, req.user.id, req.user.organisationId).catch(() => {});
         res.json({ success: true });
       });
     }
   });
+});
+
+// PATCH Set Temporary Password for an Organization User (Owners only; invalidates active sessions)
+app.patch('/api/admin/users/:userId/password', requireAuth, requireRole('owner'), apiLimiter, csrfProtection, [
+  param('userId').isUUID().withMessage('Invalid user ID'),
+  body('newPassword').isLength({ min: 8, max: 128 }).withMessage('Şifre en az 8 karakter olmalıdır'),
+], handleValidationErrors, async (req, res, next) => {
+  try {
+    if (!req.user.organisationId) return res.status(401).json({ error: 'Unauthorized' });
+    const target = await dbGet(
+      "SELECT id, email, is_super_admin FROM users WHERE id = ? AND organisation_id = ?",
+      [req.params.userId, req.user.organisationId]
+    );
+    if (!target) return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+    if (target.is_super_admin === 1 && !req.user.isSuperAdmin) {
+      return res.status(403).json({ error: 'Süper Admin hesabının şifresi değiştirilemez.' });
+    }
+    const passwordHash = await bcrypt.hash(req.body.newPassword, 10);
+    await dbRun(
+      "UPDATE users SET password_hash = ?, token_version = COALESCE(token_version, 0) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+      [passwordHash, target.id]
+    );
+    logAudit('admin.user_password_reset', 'user', target.id, { email: target.email }, req.user.id, req.user.organisationId).catch(() => {});
+    res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET Scoped Audit Logs for Organization (Owners only)
+app.get('/api/admin/audit-logs', requireAuth, requireRole('owner'), apiLimiter, async (req, res, next) => {
+  try {
+    if (!req.user.organisationId) return res.status(401).json({ error: 'Unauthorized' });
+    const rows = await dbAll(
+      `SELECT a.id, a.event_type, a.entity_type, a.entity_id, a.entity_data, a.performed_at AS created_at,
+              u.email AS actor_email
+       FROM audit_log a
+       LEFT JOIN users u ON a.performed_by = u.id
+       WHERE a.organisation_id = ?
+       ORDER BY a.performed_at DESC
+       LIMIT 60`,
+      [req.user.organisationId]
+    );
+    res.json(rows.map((r) => {
+      let data = {};
+      try { data = JSON.parse(r.entity_data || '{}'); } catch {}
+      return { ...r, details: data };
+    }));
+  } catch (err) {
+    next(err);
+  }
 });
 
 // DELETE Remove User from Organization (Hard Delete with Cascade)
@@ -4165,7 +4355,7 @@ app.post('/api/admin/invitations', requireAuth, requireRole('owner'), apiLimiter
 // GET Invitation Details (Public)
 app.get('/api/invitations/:token', publicReadLimiter, [
   param('token').isLength({ min: 64, max: 64 }).withMessage('Invalid invitation token')
-], handleValidationErrors, (req, res, next) => {
+], handleValidationErrors, async (req, res, next) => {
   const { token } = req.params;
   
   db.get(
@@ -4281,7 +4471,8 @@ app.post('/api/invitations/:token/accept', publicReadLimiter, [
                   {
                     user_id: userId,
                     organisation_id: invitation.organisation_id,
-                    role: invitation.role
+                    role: invitation.role,
+                    tv: 0
                   },
                   JWT_SECRET,
                   { expiresIn: JWT_EXPIRES_IN }
@@ -4626,9 +4817,9 @@ app.post('/api/auth/reset-password', authSensitiveLimiter, [
       // Hash new password
       const passwordHash = await bcrypt.hash(password, 10);
       
-      // Update user password
+      // Update user password and bump token_version to revoke old sessions
       db.run(
-        "UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        "UPDATE users SET password_hash = ?, token_version = COALESCE(token_version, 0) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
         [passwordHash, resetToken.user_id],
         (err) => {
           if (err) return next(err);
@@ -4642,7 +4833,7 @@ app.post('/api/auth/reset-password', authSensitiveLimiter, [
                 console.error('Failed to mark token as used:', err);
                 // Don't fail the request
               }
-              
+              logAudit('auth.password_reset', 'user', resetToken.user_id, {}, resetToken.user_id, null).catch(() => {});
               res.json({ success: true, message: 'Password has been reset successfully' });
             }
           );
@@ -4664,7 +4855,7 @@ app.post('/api/auth/change-password', requireAuth, apiLimiter, csrfProtection, [
   const { currentPassword, newPassword } = req.body;
   
   // Get user
-  db.get("SELECT password_hash FROM users WHERE id = ?", [req.user.id], async (err, user) => {
+  db.get("SELECT password_hash, organisation_id, role, is_super_admin, COALESCE(token_version, 0) AS token_version FROM users WHERE id = ?", [req.user.id], async (err, user) => {
     if (err) return next(err);
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
@@ -4678,13 +4869,32 @@ app.post('/api/auth/change-password', requireAuth, apiLimiter, csrfProtection, [
     
     // Hash new password
     const passwordHash = await bcrypt.hash(newPassword, 10);
+    const nextTv = Number(user.token_version || 0) + 1;
     
-    // Update password
+    // Update password & bump token_version (revokes all other sessions while refreshing current session cookie)
     db.run(
-      "UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-      [passwordHash, req.user.id],
+      "UPDATE users SET password_hash = ?, token_version = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+      [passwordHash, nextTv, req.user.id],
       (err) => {
         if (err) return next(err);
+        const refreshedToken = jwt.sign(
+          {
+            user_id: req.user.id,
+            organisation_id: user.organisation_id,
+            role: user.role,
+            is_super_admin: user.is_super_admin === 1,
+            tv: nextTv,
+          },
+          JWT_SECRET,
+          { expiresIn: JWT_EXPIRES_IN }
+        );
+        res.cookie('authToken', refreshedToken, {
+          httpOnly: true,
+          secure: NODE_ENV === 'production',
+          sameSite: 'strict',
+          maxAge: 24 * 60 * 60 * 1000,
+        });
+        logAudit('auth.password_changed', 'user', req.user.id, {}, req.user.id, user.organisation_id).catch(() => {});
         res.json({ success: true, message: 'Password has been changed successfully' });
       }
     );
@@ -4770,7 +4980,7 @@ app.post('/api/auth/send-verification', requireAuth, apiLimiter, csrfProtection,
 // GET Verify Email (with token)
 app.get('/api/auth/verify-email/:token', publicReadLimiter, [
   param('token').isLength({ min: 64, max: 64 }).withMessage('Invalid verification token')
-], handleValidationErrors, (req, res, next) => {
+], handleValidationErrors, async (req, res, next) => {
   const { token } = req.params;
   
   // Get verification token
@@ -4941,7 +5151,7 @@ async function serveDynamicCardManifest({ req, orgSlug, identifierParam, res, ne
 app.get('/manifest/:orgSlug/:cardSlug.json', publicReadLimiter, [
   param('orgSlug').trim().matches(/^[a-zA-Z0-9-]+$/).withMessage('Invalid org identifier'),
   param('cardSlug').trim().matches(/^[a-zA-Z0-9-]+$/).withMessage('Invalid card identifier')
-], handleValidationErrors, (req, res, next) => {
+], handleValidationErrors, async (req, res, next) => {
   return serveDynamicCardManifest({
     req,
     orgSlug: req.params.orgSlug,
@@ -4953,7 +5163,7 @@ app.get('/manifest/:orgSlug/:cardSlug.json', publicReadLimiter, [
 
 app.get('/manifest/:slug.json', publicReadLimiter, [
   identifierValidation
-], handleValidationErrors, (req, res, next) => {
+], handleValidationErrors, async (req, res, next) => {
   return serveDynamicCardManifest({
     req,
     orgSlug: null,
@@ -5060,7 +5270,7 @@ app.get('/api/public/card-shortcut', publicReadLimiter, async (req, res, next) =
 // Dynamic themed SVG icon endpoint
 app.get('/icons/:slug.svg', publicReadLimiter, [
   identifierValidation
-], handleValidationErrors, (req, res, next) => {
+], handleValidationErrors, async (req, res, next) => {
   const slug = req.params.slug.toLowerCase();
 
   // Get card data AND the user's organization_id in one query
@@ -5136,11 +5346,10 @@ app.get('/icons/:slug.svg', publicReadLimiter, [
   });
 });
 
-// Admin endpoint to view logs
-app.get('/api/admin/logs', requireAuth, apiLimiter, (req, res, next) => {
+// Super Admin endpoint to view sanitized recent server logs
+app.get('/api/admin/logs', requireAuth, requireSuperAdmin, apiLimiter, (req, res, next) => {
   try {
-    // Return last 100 lines
-    const recentLogs = logLines.slice(-100);
+    const recentLogs = logLines.slice(-100).map(redactLogLine);
     res.json({ logs: recentLogs, totalLines: logLines.length });
   } catch (err) {
     next(err);
@@ -5308,24 +5517,30 @@ async function dispatchLeadAlerts({ organisationId, lead, cardSlug, cardOwnerUse
       getOrganizationSettings(organisationId, (err, s) => (err ? reject(err) : resolve(s)));
     });
 
-    // 1. Webhook alert (Zapier / Make / n8n / HubSpot / Custom CRM)
+    // 1. Webhook alert (Zapier / Make / n8n / HubSpot / Custom CRM) with SSRF guard
     const webhookUrl = (orgSettings.lead_webhook_url || '').trim();
-    if (webhookUrl && validator.isURL(webhookUrl, { protocols: ['http', 'https'], require_tld: false })) {
-      fetch(webhookUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'User-Agent': 'Kardly-Webhook/1.0' },
-        body: JSON.stringify({
-          event: 'lead.created',
-          timestamp: new Date().toISOString(),
-          organisation: orgSettings.default_organisation || '',
-          cardSlug,
-          cardOwnerName,
-          lead,
-        }),
-        signal: AbortSignal.timeout(5000),
-      }).catch((err) => {
-        log('[WEBHOOK] Lead webhook delivery error', { error: err.message });
-      });
+    if (webhookUrl) {
+      const check = await validatePublicWebhookUrl(webhookUrl);
+      if (check.ok) {
+        fetch(check.url, {
+          method: 'POST',
+          redirect: 'manual',
+          headers: { 'Content-Type': 'application/json', 'User-Agent': 'Kardly-Webhook/1.0' },
+          body: JSON.stringify({
+            event: 'lead.created',
+            timestamp: new Date().toISOString(),
+            organisation: orgSettings.default_organisation || '',
+            cardSlug,
+            cardOwnerName,
+            lead,
+          }),
+          signal: AbortSignal.timeout(5000),
+        }).catch((err) => {
+          log('[WEBHOOK] Lead webhook delivery error', { error: err.message });
+        });
+      } else {
+        log('[WEBHOOK] Blocked unsafe webhook URL', { reason: check.error });
+      }
     }
 
     // 2. Email alert to card owner
@@ -5501,13 +5716,18 @@ app.post('/api/leads', apiLimiter, [
   }
 });
 
-// 1b. TEST WEBHOOK ENDPOINT (Owners only)
+// 1b. TEST WEBHOOK ENDPOINT (Owners only, SSRF-protected)
 app.post('/api/admin/settings/test-webhook', requireAuth, requireRole('owner'), apiLimiter, csrfProtection, [
-  body('webhookUrl').trim().isURL({ protocols: ['http', 'https'], require_tld: false }).withMessage('Geçerli bir http/https webhook URL girin')
+  body('webhookUrl').trim().isLength({ min: 8, max: 500 }).withMessage('Geçerli bir http/https webhook URL girin')
 ], handleValidationErrors, async (req, res) => {
   try {
-    const response = await fetch(req.body.webhookUrl, {
+    const check = await validatePublicWebhookUrl(req.body.webhookUrl);
+    if (!check.ok) {
+      return res.status(400).json({ success: false, error: check.error });
+    }
+    const response = await fetch(check.url, {
       method: 'POST',
+      redirect: 'manual',
       headers: { 'Content-Type': 'application/json', 'User-Agent': 'Kardly-Webhook/1.0' },
       body: JSON.stringify({
         event: 'webhook.test',
@@ -6991,7 +7211,7 @@ async function getSmtpConfig() {
   const port = parseInt(map.smtp_port || SMTP_PORT || 587, 10) || 587;
   const secure = map.smtp_secure !== undefined ? map.smtp_secure === 'true' : SMTP_SECURE;
   const user = (map.smtp_user || SMTP_USER || '').trim();
-  const pass = (map.smtp_password || SMTP_PASSWORD || '').trim();
+  const pass = decryptSecret(map.smtp_password) || (SMTP_PASSWORD || '').trim();
   const from = (map.smtp_from || SMTP_FROM || (user.includes('@') ? user : '') || 'noreply@kardly.site').trim();
   const isBrevoApi = /^xkeysib-/i.test(pass) || host.toLowerCase() === 'api.brevo.com';
   const isResendApi = /^re_/i.test(pass) || host.toLowerCase() === 'api.resend.com';
@@ -7102,7 +7322,7 @@ async function getActiveMailTransport() {
 async function getGoogleOAuthConfig() {
   const map = await getPlatformSettingsMap();
   const clientId = (map.google_client_id || process.env.GOOGLE_CLIENT_ID || '').trim();
-  const clientSecret = (map.google_client_secret || process.env.GOOGLE_CLIENT_SECRET || '').trim();
+  const clientSecret = decryptSecret(map.google_client_secret) || (process.env.GOOGLE_CLIENT_SECRET || '').trim();
   const enabledFlag = map.google_oauth_enabled !== undefined
     ? map.google_oauth_enabled === 'true'
     : Boolean(clientId && clientSecret);
@@ -7113,8 +7333,8 @@ async function getGoogleOAuthConfig() {
 async function getPaytrConfig() {
   const map = await getPlatformSettingsMap();
   const merchantId = (map.paytr_merchant_id || process.env.PAYTR_MERCHANT_ID || '').trim();
-  const merchantKey = (map.paytr_merchant_key || process.env.PAYTR_MERCHANT_KEY || '').trim();
-  const merchantSalt = (map.paytr_merchant_salt || process.env.PAYTR_MERCHANT_SALT || '').trim();
+  const merchantKey = decryptSecret(map.paytr_merchant_key) || (process.env.PAYTR_MERCHANT_KEY || '').trim();
+  const merchantSalt = decryptSecret(map.paytr_merchant_salt) || (process.env.PAYTR_MERCHANT_SALT || '').trim();
   const enabledFlag = map.paytr_enabled !== undefined
     ? map.paytr_enabled === 'true'
     : Boolean(merchantId && merchantKey && merchantSalt);
@@ -7284,7 +7504,9 @@ app.post('/api/billing/paytr/callback', async (req, res) => {
       .update(hashStr)
       .digest('base64');
 
-    if (expectedHash !== hash) {
+    const expectedBuf = Buffer.from(expectedHash, 'utf8');
+    const actualBuf = Buffer.from(String(hash || ''), 'utf8');
+    if (expectedBuf.length !== actualBuf.length || !nodeCrypto.timingSafeEqual(expectedBuf, actualBuf)) {
       console.warn('[PAYTR] Callback hash mismatch for merchant_oid:', merchant_oid);
       return res.status(400).send('PAYTR notification failed: bad hash');
     }
@@ -7571,6 +7793,10 @@ app.put('/api/super-admin/organisations/:orgId/plan', requireAuth, requireSuperA
       ]
     );
 
+    logAudit('super_admin.org_plan_assigned', 'organisation', String(orgId), {
+      orgName: org.name, planKey, planStatus, billingCycle, expiresAt
+    }, req.user.id, orgId).catch(() => {});
+
     res.json({ success: true, orgId, planKey, planStatus, expiresAt });
   } catch (err) {
     next(err);
@@ -7613,6 +7839,10 @@ app.post('/api/super-admin/orders/:orderId/approve', requireAuth, requireSuperAd
     await setOrgSettingValue(order.organisation_id, 'pending_plan', '');
     await dbRun("UPDATE organisations SET subscription_tier = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", [order.plan_key, order.organisation_id]);
 
+    logAudit('super_admin.order_approved', 'subscription_order', order.id, {
+      planKey: order.plan_key, amount: order.amount, expiresAt
+    }, req.user.id, order.organisation_id).catch(() => {});
+
     res.json({ success: true, orderId: order.id, planKey: order.plan_key, expiresAt });
   } catch (err) {
     next(err);
@@ -7630,6 +7860,9 @@ app.post('/api/super-admin/orders/:orderId/reject', requireAuth, requireSuperAdm
       [order.id]
     );
     await setOrgSettingValue(order.organisation_id, 'pending_plan', '');
+    logAudit('super_admin.order_rejected', 'subscription_order', order.id, {
+      planKey: order.plan_key, amount: order.amount
+    }, req.user.id, order.organisation_id).catch(() => {});
     res.json({ success: true, orderId: order.id });
   } catch (err) {
     next(err);
@@ -7762,10 +7995,10 @@ app.put('/api/super-admin/payment-settings', requireAuth, requireSuperAdmin, api
     if (paytr_enabled !== undefined) await upsert('paytr_enabled', paytr_enabled ? 'true' : 'false');
     if (paytr_merchant_id !== undefined) await upsert('paytr_merchant_id', String(paytr_merchant_id).trim().substring(0, 64));
     if (typeof paytr_merchant_key === 'string' && paytr_merchant_key.trim()) {
-      await upsert('paytr_merchant_key', paytr_merchant_key.trim().substring(0, 128));
+      await upsert('paytr_merchant_key', encryptSecret(paytr_merchant_key.trim().substring(0, 128)));
     }
     if (typeof paytr_merchant_salt === 'string' && paytr_merchant_salt.trim()) {
-      await upsert('paytr_merchant_salt', paytr_merchant_salt.trim().substring(0, 128));
+      await upsert('paytr_merchant_salt', encryptSecret(paytr_merchant_salt.trim().substring(0, 128)));
     }
     if (paytr_test_mode !== undefined) await upsert('paytr_test_mode', paytr_test_mode === '0' || paytr_test_mode === 0 ? '0' : '1');
     if (bank_recipient !== undefined) await upsert('bank_recipient', String(bank_recipient).trim().substring(0, 150));
@@ -7776,15 +8009,21 @@ app.put('/api/super-admin/payment-settings', requireAuth, requireSuperAdmin, api
     if (smtp_secure !== undefined) await upsert('smtp_secure', smtp_secure ? 'true' : 'false');
     if (smtp_user !== undefined) await upsert('smtp_user', String(smtp_user).trim().substring(0, 150));
     if (typeof smtp_password === 'string' && smtp_password.trim()) {
-      await upsert('smtp_password', smtp_password.trim().substring(0, 200));
+      await upsert('smtp_password', encryptSecret(smtp_password.trim().substring(0, 200)));
     }
     if (smtp_from !== undefined) await upsert('smtp_from', String(smtp_from).trim().substring(0, 150));
 
     if (google_oauth_enabled !== undefined) await upsert('google_oauth_enabled', google_oauth_enabled ? 'true' : 'false');
     if (google_client_id !== undefined) await upsert('google_client_id', String(google_client_id).trim().substring(0, 250));
     if (typeof google_client_secret === 'string' && google_client_secret.trim()) {
-      await upsert('google_client_secret', google_client_secret.trim().substring(0, 250));
+      await upsert('google_client_secret', encryptSecret(google_client_secret.trim().substring(0, 250)));
     }
+
+    logAudit('super_admin.platform_settings_updated', 'platform_settings', 'global', {
+      paytrUpdated: Boolean(paytr_merchant_key || paytr_merchant_salt || paytr_enabled !== undefined),
+      smtpUpdated: Boolean(smtp_password || smtp_host !== undefined),
+      googleUpdated: Boolean(google_client_secret || google_oauth_enabled !== undefined),
+    }, req.user.id, null).catch(() => {});
 
     const [cfg, smtp, google] = await Promise.all([
       getPaytrConfig(),
@@ -7839,6 +8078,399 @@ app.post('/api/super-admin/test-email', requireAuth, requireSuperAdmin, apiLimit
     res.json({ success: true, messageId: info?.messageId || 'sent' });
   } catch (err) {
     res.status(502).json({ error: err.message || 'SMTP sunucusuna bağlanılamadı.' });
+  }
+});
+
+// Super Admin: Get Deep Details for a Single Organisation
+app.get('/api/super-admin/organisations/:orgId', requireAuth, requireSuperAdmin, apiLimiter, async (req, res, next) => {
+  try {
+    const org = await dbGet("SELECT id, name, slug, subscription_tier, created_at, updated_at FROM organisations WHERE id = ?", [req.params.orgId]);
+    if (!org) return res.status(404).json({ error: 'Organizasyon bulunamadı.' });
+
+    const [usage, users, cardRows, leadsCntRow, customDomainRow, orders] = await Promise.all([
+      getOrgPlanAndUsage(org.id),
+      dbAll(
+        "SELECT id, email, role, email_verified, is_super_admin, created_at FROM users WHERE organisation_id = ? ORDER BY role DESC, created_at ASC",
+        [org.id]
+      ),
+      dbAll(
+        `SELECT c.slug, c.short_code, c.data, c.created_at, u.email AS owner_email
+         FROM cards c JOIN users u ON c.user_id = u.id
+         WHERE u.organisation_id = ?
+         ORDER BY c.created_at DESC
+         LIMIT 50`,
+        [org.id]
+      ),
+      dbGet("SELECT COUNT(*) AS cnt FROM leads WHERE organisation_id = ?", [org.id]),
+      dbGet("SELECT value FROM organisation_settings WHERE organisation_id = ? AND key = 'custom_domain'", [org.id]),
+      dbAll("SELECT id, plan_key, amount, payment_method, status, payment_ref, created_at FROM subscription_orders WHERE organisation_id = ? ORDER BY created_at DESC LIMIT 15", [org.id]),
+    ]);
+
+    const cards = cardRows.map((c) => {
+      let d = {};
+      try { d = JSON.parse(c.data || '{}'); } catch {}
+      return {
+        slug: c.slug,
+        shortCode: c.short_code || '',
+        fullName: [d.personal?.firstName, d.personal?.lastName].filter(Boolean).join(' ') || c.slug,
+        title: d.personal?.title || '',
+        status: d.status === 'suspended' ? 'suspended' : 'active',
+        ownerEmail: c.owner_email || '',
+        createdAt: c.created_at,
+      };
+    });
+
+    res.json({
+      organisation: {
+        ...org,
+        customDomain: customDomainRow?.value || '',
+        planKey: usage.planKey,
+        planStatus: usage.planStatus,
+        billingCycle: usage.billingCycle,
+        expiresAt: usage.expiresAt,
+        cardCount: usage.cardCount,
+        branchCount: usage.branchCount,
+        leadsCount: leadsCntRow?.cnt || 0,
+        limits: usage.limits,
+      },
+      users,
+      cards,
+      recentOrders: orders,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Super Admin: Update Organisation Name, Slug, Custom Domain or Plan Status
+app.patch('/api/super-admin/organisations/:orgId', requireAuth, requireSuperAdmin, apiLimiter, csrfProtection, [
+  body('name').optional().trim().isLength({ min: 1, max: 200 }),
+  body('slug').optional().trim().matches(/^[a-z0-9-]+$/).isLength({ min: 2, max: 80 }),
+  body('planStatus').optional().isIn(['active', 'pending_payment', 'suspended']),
+], handleValidationErrors, async (req, res, next) => {
+  try {
+    const org = await dbGet("SELECT id, name, slug FROM organisations WHERE id = ?", [req.params.orgId]);
+    if (!org) return res.status(404).json({ error: 'Organizasyon bulunamadı.' });
+
+    const { name, slug, customDomain, planStatus } = req.body || {};
+    let nextName = org.name;
+    let nextSlug = org.slug;
+
+    if (name !== undefined) {
+      nextName = name.trim();
+      await setOrgSettingValue(org.id, 'default_organisation', nextName);
+    }
+    if (slug !== undefined && slug.trim() !== org.slug) {
+      const cleanSlug = slug.trim().toLowerCase();
+      if (['login', 'logout', 'people', 'settings', 'setup', 'users', 'account', 'super-admin', 'api'].includes(cleanSlug)) {
+        return res.status(400).json({ error: 'Bu slug sistem tarafından ayrılmıştır.' });
+      }
+      const conflict = await dbGet("SELECT id FROM organisations WHERE LOWER(slug) = ? AND id != ?", [cleanSlug, org.id]);
+      if (conflict) return res.status(409).json({ error: 'Bu kurum slug adresi başka bir kurum tarafından kullanılıyor.' });
+      nextSlug = cleanSlug;
+    }
+    if (name !== undefined || slug !== undefined) {
+      await dbRun("UPDATE organisations SET name = ?, slug = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", [nextName, nextSlug, org.id]);
+    }
+    if (customDomain !== undefined) {
+      const cleanDom = String(customDomain || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/:\d+$/, '');
+      if (cleanDom) {
+        if (RESERVED_CUSTOM_DOMAINS.has(cleanDom)) {
+          return res.status(400).json({ error: 'Ana platform alan adı özel domain olarak atanamaz.' });
+        }
+        const domDup = await dbGet(
+          "SELECT organisation_id FROM organisation_settings WHERE key = 'custom_domain' AND LOWER(value) = ? AND organisation_id != ?",
+          [cleanDom, org.id]
+        );
+        if (domDup) return res.status(409).json({ error: 'Bu alan adı başka bir kuruma bağlı.' });
+      }
+      await setOrgSettingValue(org.id, 'custom_domain', cleanDom);
+    }
+    if (planStatus !== undefined) {
+      await setOrgSettingValue(org.id, 'plan_status', planStatus);
+    }
+
+    logAudit('super_admin.org_updated', 'organisation', String(org.id), {
+      name: nextName, slug: nextSlug, customDomain, planStatus
+    }, req.user.id, org.id).catch(() => {});
+
+    res.json({ success: true, id: org.id, name: nextName, slug: nextSlug });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Super Admin: Permanently Delete Organisation (Requires confirmSlug matching)
+app.delete('/api/super-admin/organisations/:orgId', requireAuth, requireSuperAdmin, apiLimiter, csrfProtection, [
+  body('confirmSlug').trim().notEmpty().withMessage('Onay için kurum slug adresi gereklidir'),
+], handleValidationErrors, async (req, res, next) => {
+  try {
+    const org = await dbGet("SELECT id, name, slug FROM organisations WHERE id = ?", [req.params.orgId]);
+    if (!org) return res.status(404).json({ error: 'Organizasyon bulunamadı.' });
+    if (req.body.confirmSlug !== org.slug) {
+      return res.status(400).json({ error: `Silme onayı için kurum slug adresini (${org.slug}) eksiksiz yazın.` });
+    }
+    if (req.user.organisationId && String(req.user.organisationId) === String(org.id)) {
+      return res.status(400).json({ error: 'Kendi bağlı olduğunuz kurumu silemezsiniz.' });
+    }
+    const superAdminInOrg = await dbGet("SELECT id FROM users WHERE organisation_id = ? AND is_super_admin = 1 LIMIT 1", [org.id]);
+    if (superAdminInOrg) {
+      return res.status(400).json({ error: 'İçerisinde Süper Admin hesabı bulunan kurum silinemez.' });
+    }
+
+    await dbRun("DELETE FROM card_events WHERE organisation_id = ?", [org.id]);
+    await dbRun("DELETE FROM leads WHERE organisation_id = ?", [org.id]);
+    await dbRun("DELETE FROM cards WHERE user_id IN (SELECT id FROM users WHERE organisation_id = ?)", [org.id]);
+    await dbRun("DELETE FROM invitations WHERE organisation_id = ?", [org.id]);
+    await dbRun("DELETE FROM organisation_branches WHERE organisation_id = ?", [org.id]);
+    await dbRun("DELETE FROM organisation_settings WHERE organisation_id = ?", [org.id]);
+    await dbRun("DELETE FROM subscription_orders WHERE organisation_id = ?", [org.id]);
+    await dbRun("DELETE FROM user_settings WHERE user_id IN (SELECT id FROM users WHERE organisation_id = ?)", [org.id]);
+    await dbRun("DELETE FROM users WHERE organisation_id = ?", [org.id]);
+    await dbRun("DELETE FROM organisations WHERE id = ?", [org.id]);
+
+    logAudit('super_admin.org_deleted', 'organisation', String(org.id), { name: org.name, slug: org.slug }, req.user.id, null).catch(() => {});
+    res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Super Admin: List All Users Across Platform
+app.get('/api/super-admin/users', requireAuth, requireSuperAdmin, apiLimiter, async (req, res, next) => {
+  try {
+    const users = await dbAll(
+      `SELECT u.id, u.email, u.role, u.email_verified, u.is_super_admin, u.organisation_id, u.created_at,
+              o.name AS org_name, o.slug AS org_slug,
+              (SELECT COUNT(*) FROM cards c WHERE c.user_id = u.id) AS card_count
+       FROM users u
+       LEFT JOIN organisations o ON u.organisation_id = o.id
+       ORDER BY u.is_super_admin DESC, u.created_at DESC
+       LIMIT 300`
+    );
+    res.json(users);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Super Admin: Manage User (Verify Email, Role, Super Admin Privilege, Force Password Reset, Revoke Sessions)
+app.patch('/api/super-admin/users/:userId', requireAuth, requireSuperAdmin, apiLimiter, csrfProtection, [
+  body('role').optional().isIn(['owner', 'member', 'super_admin']),
+  body('emailVerified').optional().isBoolean(),
+  body('isSuperAdmin').optional().isBoolean(),
+  body('revokeSessions').optional().isBoolean(),
+  body('newPassword').optional().isLength({ min: 8, max: 128 }),
+], handleValidationErrors, async (req, res, next) => {
+  try {
+    const target = await dbGet(
+      "SELECT id, email, role, email_verified, is_super_admin, organisation_id FROM users WHERE id = ?",
+      [req.params.userId]
+    );
+    if (!target) return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+
+    const { role, emailVerified, isSuperAdmin, revokeSessions, newPassword } = req.body || {};
+
+    if (isSuperAdmin === false && target.id === req.user.id) {
+      return res.status(400).json({ error: 'Kendi Süper Admin yetkinizi kaldıramazsınız.' });
+    }
+    if (isSuperAdmin === false && target.is_super_admin === 1) {
+      const saCount = await dbGet("SELECT COUNT(*) AS cnt FROM users WHERE is_super_admin = 1");
+      if ((saCount?.cnt || 0) <= 1) {
+        return res.status(400).json({ error: 'Sistemdeki son Süper Admin yetkisi kaldırılamaz.' });
+      }
+    }
+
+    const updates = [];
+    const params = [];
+
+    if (role !== undefined) {
+      updates.push('role = ?');
+      params.push(role);
+    }
+    if (emailVerified !== undefined) {
+      updates.push('email_verified = ?');
+      params.push(emailVerified ? 1 : 0);
+    }
+    if (isSuperAdmin !== undefined) {
+      updates.push('is_super_admin = ?');
+      params.push(isSuperAdmin ? 1 : 0);
+    }
+    if (typeof newPassword === 'string' && newPassword.length >= 8) {
+      const hash = await bcrypt.hash(newPassword, 10);
+      updates.push('password_hash = ?');
+      params.push(hash);
+      updates.push('token_version = COALESCE(token_version, 0) + 1');
+    } else if (revokeSessions === true) {
+      updates.push('token_version = COALESCE(token_version, 0) + 1');
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ error: 'Güncellenecek alan belirtilmedi.' });
+    }
+
+    updates.push('updated_at = CURRENT_TIMESTAMP');
+    params.push(target.id);
+    await dbRun(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`, params);
+
+    logAudit('super_admin.user_updated', 'user', target.id, {
+      email: target.email,
+      roleChanged: role,
+      emailVerified,
+      isSuperAdmin,
+      passwordReset: Boolean(newPassword),
+      sessionsRevoked: Boolean(revokeSessions || newPassword),
+    }, req.user.id, target.organisation_id || null).catch(() => {});
+
+    res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Super Admin: Delete a User Account
+app.delete('/api/super-admin/users/:userId', requireAuth, requireSuperAdmin, apiLimiter, csrfProtection, async (req, res, next) => {
+  try {
+    const target = await dbGet(
+      "SELECT id, email, role, is_super_admin, organisation_id FROM users WHERE id = ?",
+      [req.params.userId]
+    );
+    if (!target) return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+    if (target.id === req.user.id) {
+      return res.status(400).json({ error: 'Kendi hesabınızı silemezsiniz.' });
+    }
+    if (target.is_super_admin === 1) {
+      const saCount = await dbGet("SELECT COUNT(*) AS cnt FROM users WHERE is_super_admin = 1");
+      if ((saCount?.cnt || 0) <= 1) {
+        return res.status(400).json({ error: 'Sistemdeki son Süper Admin silinemez.' });
+      }
+    }
+
+    await dbRun("DELETE FROM card_events WHERE card_user_id = ?", [target.id]);
+    await dbRun("DELETE FROM leads WHERE card_user_id = ?", [target.id]);
+    await dbRun("DELETE FROM cards WHERE user_id = ?", [target.id]);
+    await dbRun("DELETE FROM password_reset_tokens WHERE user_id = ?", [target.id]);
+    await dbRun("DELETE FROM email_verification_tokens WHERE user_id = ?", [target.id]);
+    await dbRun("DELETE FROM user_settings WHERE user_id = ?", [target.id]);
+    await dbRun("DELETE FROM users WHERE id = ?", [target.id]);
+
+    logAudit('super_admin.user_deleted', 'user', target.id, { email: target.email }, req.user.id, target.organisation_id || null).catch(() => {});
+    res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Super Admin: Platform Security Posture & System Health
+app.get('/api/super-admin/security-status', requireAuth, requireSuperAdmin, apiLimiter, async (req, res, next) => {
+  try {
+    const [paytr, smtp, google, userCnt, orgCnt, cardCnt, leadCnt, auditCnt, superAdmins] = await Promise.all([
+      getPaytrConfig(),
+      getSmtpConfig(),
+      getGoogleOAuthConfig(),
+      dbGet("SELECT COUNT(*) AS cnt FROM users"),
+      dbGet("SELECT COUNT(*) AS cnt FROM organisations"),
+      dbGet("SELECT COUNT(*) AS cnt FROM cards"),
+      dbGet("SELECT COUNT(*) AS cnt FROM leads"),
+      dbGet("SELECT COUNT(*) AS cnt FROM audit_log"),
+      dbAll("SELECT id, email, password_hash FROM users WHERE is_super_admin = 1"),
+    ]);
+
+    let usingDefaultSuperAdminPassword = false;
+    for (const sa of (superAdmins || [])) {
+      try {
+        if (await bcrypt.compare('KardlyAdmin2026!', sa.password_hash)) {
+          usingDefaultSuperAdminPassword = true;
+          break;
+        }
+      } catch {}
+    }
+
+    let dbSizeBytes = 0;
+    try {
+      const dbFullPath = path.join(DATA_DIR, DB_FILENAME);
+      if (fs.existsSync(dbFullPath)) {
+        dbSizeBytes = fs.statSync(dbFullPath).size;
+      }
+    } catch {}
+
+    const jwtSecretStr = String(JWT_SECRET || '');
+    const jwtSecretStrong = jwtSecretStr.length >= 32 && !/change|default|example|secret/i.test(jwtSecretStr);
+    const encryptionKeyDedicated = Boolean(process.env.DATA_ENCRYPTION_KEY && process.env.DATA_ENCRYPTION_KEY.length >= 32);
+
+    res.json({
+      checks: {
+        jwtSecretStrong,
+        encryptionAtRestActive: true,
+        encryptionKeyDedicated,
+        usingDefaultSuperAdminPassword,
+        cookieSecureProduction: NODE_ENV === 'production',
+        ssrfGuardActive: true,
+        csrfProtectionActive: true,
+        strictDbRbacActive: true,
+        smtpConfigured: smtp.configured,
+        paytrConfigured: paytr.configured,
+        googleOauthConfigured: google.configured,
+      },
+      metrics: {
+        userCount: userCnt?.cnt || 0,
+        orgCount: orgCnt?.cnt || 0,
+        cardCount: cardCnt?.cnt || 0,
+        leadCount: leadCnt?.cnt || 0,
+        auditCount: auditCnt?.cnt || 0,
+        dbSizeBytes,
+        nodeVersion: process.version,
+        uptimeSeconds: Math.floor(process.uptime()),
+        envMode: NODE_ENV,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Super Admin: Platform Audit Logs
+app.get('/api/super-admin/audit-logs', requireAuth, requireSuperAdmin, apiLimiter, async (req, res, next) => {
+  try {
+    const typeFilter = String(req.query.type || '').trim();
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const where = [];
+    const params = [];
+    if (typeFilter) {
+      where.push('a.event_type LIKE ?');
+      params.push(`${typeFilter}%`);
+    }
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const rows = await dbAll(
+      `SELECT a.id, a.event_type, a.entity_type, a.entity_id, a.entity_data, a.organisation_id, a.performed_at AS created_at,
+              u.email AS actor_email,
+              o.name AS org_name
+       FROM audit_log a
+       LEFT JOIN users u ON a.performed_by = u.id
+       LEFT JOIN organisations o ON a.organisation_id = o.id
+       ${whereSql}
+       ORDER BY a.performed_at DESC
+       LIMIT 200`,
+      params
+    );
+
+    const formatted = rows.map((r) => {
+      let details = {};
+      try { details = JSON.parse(r.entity_data || '{}'); } catch {}
+      return { ...r, details };
+    }).filter((r) => {
+      if (!q) return true;
+      return (
+        (r.event_type || '').toLowerCase().includes(q) ||
+        (r.actor_email || '').toLowerCase().includes(q) ||
+        (r.org_name || '').toLowerCase().includes(q) ||
+        JSON.stringify(r.details).toLowerCase().includes(q)
+      );
+    });
+
+    res.json(formatted);
+  } catch (err) {
+    next(err);
   }
 });
 
