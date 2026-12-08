@@ -2623,6 +2623,7 @@ const [settings, setSettings] = useState({
                           { id: 'new-card', label: t.admin.newCardShort, Icon: Plus, grad: 'from-pink-600 to-rose-700 shadow-pink-500/25', action: () => setCreateCardModal({ isOpen: true, slug: '', userId: currentUserId }) },
                         ]
                       : []),
+                    { id: 'account', label: t.admin.accountSettings, Icon: User, grad: 'from-slate-600 to-slate-800 shadow-slate-500/25', action: () => { navigate('/account'); window.scrollTo(0, 0); } },
                   ].map(({ id: tileId, label, Icon, grad, action }) => (
                     <button
                       key={tileId}
