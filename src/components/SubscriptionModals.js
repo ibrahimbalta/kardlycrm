@@ -4,7 +4,8 @@ import {
   CreditCard, Building2, Check, Clock, ShieldCheck, X,
   ArrowUpRight, AlertCircle, CheckCircle2, Sparkles, Receipt
 } from 'lucide-react';
-import { DEFAULT_PLANS, formatTry } from '../plans';
+import { DEFAULT_PLANS, formatTry, localizePlan } from '../plans';
+import { TRANSLATIONS, useLang } from '../i18n';
 
 export function BillingCheckoutModal({
   plan,
@@ -14,6 +15,9 @@ export function BillingCheckoutModal({
   onClose,
   onSuccess,
 }) {
+  const { lang } = useLang();
+  const tBill = TRANSLATIONS[lang]?.billing || TRANSLATIONS.tr.billing;
+  const localizedPlan = localizePlan(plan, lang) || { name: plan?.name_tr || plan?.plan_key };
   const [cycle, setCycle] = useState('yearly');
   const [method, setMethod] = useState('bank_transfer');
   const [paytrEnabled, setPaytrEnabled] = useState(false);
@@ -65,7 +69,7 @@ export function BillingCheckoutModal({
         });
         const json = await res.json();
         if (!res.ok || !json.iframeUrl) {
-          setError(json.error || 'PayTR ödeme oturumu başlatılamadı.');
+          setError(json.error || tBill.paytrInitFail);
           return;
         }
         setIframeUrl(json.iframeUrl);
@@ -83,18 +87,18 @@ export function BillingCheckoutModal({
       });
       const json = await res.json();
       if (!res.ok) {
-        setError(json.error || 'Ödeme işlemi tamamlanamadı.');
+        setError(json.error || tBill.checkoutFail);
         return;
       }
       if (json.pendingApproval) {
-        if (showAlert) showAlert('Havale/EFT bildiriminiz alındı. SaaS Süper Admin onayından sonra paketiniz aktifleşecektir.', 'info');
+        if (showAlert) showAlert(tBill.bankNoticeOk, 'info');
       } else {
-        if (showAlert) showAlert(`${plan.name_tr} paketi ödemeniz alındı ve hesabınızda aktif edildi!`, 'success');
+        if (showAlert) showAlert(`${localizedPlan.name} ${tBill.paymentSuccessSuffix}`, 'success');
       }
       if (onSuccess) onSuccess(json);
       if (onClose) onClose();
     } catch (err) {
-      setError('Sunucu ile bağlantı kurulurken hata oluştu.');
+      setError(tBill.connectionErr);
     } finally {
       setSubmitting(false);
     }
@@ -105,9 +109,9 @@ export function BillingCheckoutModal({
       <div className={`bg-card dark:bg-card-dark w-full ${iframeUrl ? 'max-w-2xl' : 'max-w-lg'} rounded-3xl border border-border dark:border-border-dark shadow-2xl overflow-hidden`}>
         <div className="px-6 py-5 border-b border-border dark:border-border-dark flex items-center justify-between bg-surface/60 dark:bg-surface-dark/60">
           <div>
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-action">Paket Ödeme &amp; Aktivasyon</div>
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-action">{tBill.modalHeaderTag}</div>
             <h3 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark">
-              {plan.name_tr} Paketi
+              {localizedPlan.name} {tBill.modalPackageSuffix}
             </h3>
           </div>
           <button
@@ -122,19 +126,19 @@ export function BillingCheckoutModal({
         {iframeUrl ? (
           <div className="p-4 sm:p-6 space-y-3">
             <div className="flex items-center justify-between text-xs text-text-muted">
-              <span>PayTR Güvenli Ortak Ödeme Sayfası</span>
+              <span>{tBill.paytrWindowTitle}</span>
               <button
                 type="button"
                 onClick={() => setIframeUrl('')}
                 className="font-bold text-action hover:underline"
               >
-                &larr; Yöntem Seçimine Dön
+                &larr; {tBill.backToMethods}
               </button>
             </div>
             <iframe
               src={iframeUrl}
               id="paytriframe"
-              title="PayTR Güvenli Ödeme"
+              title={tBill.paytrFrameTitle}
               className="w-full h-[500px] border border-border dark:border-border-dark rounded-2xl bg-white"
               allow="payment"
             />
@@ -152,7 +156,7 @@ export function BillingCheckoutModal({
                     : 'text-text-secondary dark:text-text-secondary-dark'
                 }`}
               >
-                Aylık · {formatTry(plan.price_monthly)}
+                {tBill.monthlyLabel} · {formatTry(plan.price_monthly, lang)}
               </button>
               <button
                 type="button"
@@ -163,7 +167,7 @@ export function BillingCheckoutModal({
                     : 'text-text-secondary dark:text-text-secondary-dark'
                 }`}
               >
-                Yıllık · {formatTry(plan.price_yearly)}
+                {tBill.yearlyLabel} · {formatTry(plan.price_yearly, lang)}
               </button>
             </div>
           )}
@@ -171,14 +175,14 @@ export function BillingCheckoutModal({
           <div className="p-4 rounded-2xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark flex items-center justify-between">
             <div>
               <div className="text-xs text-text-muted dark:text-text-muted-dark">
-                {Number(amount) > 0 ? 'Ödenecek Tutar (Yıllık — 365 Gün)' : 'Paket Ücreti'}
+                {Number(amount) > 0 ? tBill.amountDueLabel : tBill.packageFeeLabel}
               </div>
               <div className="text-2xl font-black text-text-primary dark:text-text-primary-dark mt-0.5">
-                {formatTry(amount)}
-                {Number(amount) > 0 && <span className="text-xs font-semibold text-text-muted ml-1">/ yıl</span>}
+                {formatTry(amount, lang)}
+                {Number(amount) > 0 && <span className="text-xs font-semibold text-text-muted ml-1">{tBill.perYear}</span>}
               </div>
               <div className="text-[11px] text-text-muted mt-0.5">
-                Kota: {plan.max_cards >= 9999 ? 'Sınırsız' : plan.max_cards} Kartvizit • {plan.max_branches >= 999 ? 'Sınırsız' : plan.max_branches} Şube
+                {tBill.quotaPrefix}: {plan.max_cards >= 9999 ? tBill.unlimited : plan.max_cards} {tBill.cardsUnit} • {plan.max_branches >= 999 ? tBill.unlimited : plan.max_branches} {tBill.branchesUnit}
               </div>
             </div>
             <ShieldCheck className="w-9 h-9 text-emerald-500 shrink-0" />
@@ -199,27 +203,27 @@ export function BillingCheckoutModal({
                   >
                     <div className="flex items-center gap-2 text-xs font-extrabold">
                       <CreditCard className="w-4 h-4 text-action" />
-                      <span>PayTR Kart ile Öde</span>
+                      <span>{tBill.paytrCardTitle}</span>
                     </div>
-                    <div className="text-[11px] opacity-80 mt-0.5">3D Secure · Anında aktivasyon</div>
+                    <div className="text-[11px] opacity-80 mt-0.5">{tBill.paytrCardDesc}</div>
                   </button>
                 ) : (
                   <button
                     type="button"
                     disabled
-                    title="Süper Admin -> PayTR & Ödeme Ayarları ekranından mağaza anahtarları girilince aktifleşir"
+                    title={tBill.paytrPassiveTooltip}
                     className="p-3 rounded-xl border border-border dark:border-border-dark bg-surface/40 dark:bg-surface-dark/30 text-left opacity-60 cursor-not-allowed"
                   >
                     <div className="flex items-center justify-between gap-1 text-xs font-extrabold text-text-muted">
                       <span className="inline-flex items-center gap-1.5">
                         <CreditCard className="w-4 h-4" />
-                        <span>PayTR ile Öde</span>
+                        <span>{tBill.paytrPassiveTitle}</span>
                       </span>
                       <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase bg-border dark:bg-border-dark text-text-secondary">
-                        Pasif
+                        {tBill.paytrPassiveBadge}
                       </span>
                     </div>
-                    <div className="text-[11px] text-text-muted mt-0.5">Mağaza anahtarı bekleniyor</div>
+                    <div className="text-[11px] text-text-muted mt-0.5">{tBill.paytrPassiveDesc}</div>
                   </button>
                 )}
                 <button
@@ -233,34 +237,34 @@ export function BillingCheckoutModal({
                 >
                   <div className="flex items-center gap-2 text-xs font-extrabold">
                     <Building2 className="w-4 h-4 text-action" />
-                    <span>Havale / EFT</span>
+                    <span>{tBill.bankTitle}</span>
                   </div>
-                  <div className="text-[11px] opacity-80 mt-0.5">Süper Admin onaylı aktivasyon</div>
+                  <div className="text-[11px] opacity-80 mt-0.5">{tBill.bankDesc}</div>
                 </button>
               </div>
 
               {method === 'paytr' && paytrEnabled ? (
                 <div className="p-4 rounded-2xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs space-y-1.5">
-                  <div className="font-bold text-text-primary dark:text-text-primary-dark">PayTR Güvenli Sanal POS</div>
+                  <div className="font-bold text-text-primary dark:text-text-primary-dark">{tBill.paytrPosTitle}</div>
                   <p className="text-text-muted leading-relaxed">
-                    Butona bastığınızda PayTR 3D Secure ödeme penceresi bu ekran içinde açılır; ödemeniz onaylandığında paketiniz otomatik olarak aktifleşir.
+                    {tBill.paytrPosDesc}
                   </p>
                 </div>
               ) : (
                 <div className="space-y-3 p-4 rounded-2xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs">
-                  <div className="font-bold text-text-primary dark:text-text-primary-dark">Kurumsal Banka Hesap Bilgileri</div>
+                  <div className="font-bold text-text-primary dark:text-text-primary-dark">{tBill.bankDetailsTitle}</div>
                   <div className="text-text-secondary dark:text-text-secondary-dark space-y-1">
-                    <div><strong>Alıcı:</strong> {bankInfo.recipient}</div>
+                    <div><strong>{tBill.bankRecipientLabel}:</strong> {bankInfo.recipient}</div>
                     <div><strong>IBAN:</strong> <span className="font-mono select-all">{bankInfo.iban}</span></div>
-                    <div><strong>Açıklama:</strong> Kurum Adınız - {plan.name_tr} Paketi</div>
+                    <div><strong>{tBill.bankDescLabel}:</strong> {tBill.bankDescValuePrefix} - {localizedPlan.name} {tBill.modalPackageSuffix}</div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark mb-1">Dekont / Gönderici Adı Notu</label>
+                    <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark mb-1">{tBill.transferNoteLabel}</label>
                     <input
                       type="text"
                       value={transferNote}
                       onChange={(e) => setTransferNote(e.target.value)}
-                      placeholder="Örn: DenizBank EFT - İşlem Ref #8841"
+                      placeholder={tBill.transferNotePlaceholder}
                       className="w-full px-3.5 py-2 rounded-xl bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs"
                     />
                   </div>
@@ -282,7 +286,7 @@ export function BillingCheckoutModal({
               onClick={onClose}
               className="px-4 py-2.5 rounded-xl text-xs font-bold text-text-secondary hover:bg-surface dark:hover:bg-surface-dark"
             >
-              Vazgeç
+              {tBill.cancelBtn}
             </button>
             <button
               type="submit"
@@ -291,12 +295,12 @@ export function BillingCheckoutModal({
             >
               <span>
                 {submitting
-                  ? 'İşleniyor...'
+                  ? tBill.processingBtn
                   : amount === 0
-                  ? 'Ücretsiz Pakete Geç'
+                  ? tBill.switchFreeConfirmBtn
                   : method === 'paytr' && paytrEnabled
-                  ? `PayTR Güvenli Ödemeye Geç (${formatTry(amount)})`
-                  : 'Havale Bildirimi Gönder'}
+                  ? `${tBill.payWithPaytrPrefix} (${formatTry(amount, lang)})`
+                  : tBill.sendBankNoticeBtn}
               </span>
               <ArrowUpRight className="w-4 h-4" />
             </button>
@@ -317,6 +321,9 @@ export function SubscriptionSettingsSection({
   initialCheckoutPlan = null,
   initialCheckoutCycle = 'monthly',
 }) {
+  const { lang } = useLang();
+  const tBill = TRANSLATIONS[lang]?.billing || TRANSLATIONS.tr.billing;
+  const dateLocale = lang === 'en' ? 'en-US' : lang === 'de' ? 'de-DE' : 'tr-TR';
   const [plans, setPlans] = useState(DEFAULT_PLANS);
   const cycle = 'yearly';
   const [checkoutPlan, setCheckoutPlan] = useState(null);
@@ -344,10 +351,10 @@ export function SubscriptionSettingsSection({
     if (typeof window !== 'undefined') {
       const p = new URLSearchParams(window.location.search).get('paytr');
       if (p === 'ok') {
-        if (showAlert) showAlert('PayTR ödemeniz alındı! Callback onayıyla paketiniz aktifleşecektir.', 'success');
+        if (showAlert) showAlert(tBill.paytrOkAlert, 'success');
         if (onPlanChanged) onPlanChanged();
       } else if (p === 'fail') {
-        if (showAlert) showAlert('PayTR ödeme işlemi tamamlanamadı veya iptal edildi.', 'error');
+        if (showAlert) showAlert(tBill.paytrFailAlert, 'error');
       }
     }
   }, []); // eslint-disable-line
@@ -364,6 +371,7 @@ export function SubscriptionSettingsSection({
 
   const currentPlanKey = settings?.plan === 'enterprise' ? 'enterprise' : 'team';
   const currentPlanObj = plans.find((p) => p.plan_key === currentPlanKey) || plans[0];
+  const localizedCurrentPlan = localizePlan(currentPlanObj, lang);
   const usage = settings?._usage || { cardCount: 0, branchCount: 0, limits: { cards: 50, branches: 10 } };
   const maxCards = Number(usage.limits?.cards || currentPlanObj?.max_cards || 50);
   const maxBranches = Number(usage.limits?.branches || currentPlanObj?.max_branches || 10);
@@ -377,14 +385,14 @@ export function SubscriptionSettingsSection({
         <div>
           <h2 className="text-lg font-semibold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-action" />
-            <span>Abonelik Paketi, Kota &amp; Ödeme</span>
+            <span>{tBill.title}</span>
           </h2>
           <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
-            Ekip paketi tamamen ücretsizdir. Sınırsız kartvizit/şube ve özel alan adı için yıllık Kurumsal pakete geçebilirsiniz.
+            {tBill.subtitle}
           </p>
         </div>
         <span className="px-3 py-1 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-bold text-text-secondary dark:text-text-secondary-dark self-start">
-          Yıllık Plan · Sabit Fiyat
+          {tBill.yearlyFixedBadge}
         </span>
       </div>
 
@@ -396,9 +404,9 @@ export function SubscriptionSettingsSection({
               <CreditCard className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-xs text-text-muted dark:text-text-muted-dark">Aktif Abonelik</div>
+              <div className="text-xs text-text-muted dark:text-text-muted-dark">{tBill.activeSubLabel}</div>
               <div className="text-base font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
-                <span>{currentPlanObj?.name_tr || currentPlanKey}</span>
+                <span>{localizedCurrentPlan?.name || currentPlanKey}</span>
                 <span
                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                     settings?.plan_status === 'suspended'
@@ -406,7 +414,7 @@ export function SubscriptionSettingsSection({
                       : 'bg-emerald-500/15 text-emerald-600'
                   }`}
                 >
-                  {settings?.plan_status === 'suspended' ? 'Askıda' : 'Aktif'}
+                  {settings?.plan_status === 'suspended' ? tBill.statusSuspended : tBill.statusActive}
                 </span>
               </div>
             </div>
@@ -415,7 +423,7 @@ export function SubscriptionSettingsSection({
           {settings?.plan_expires_at && currentPlanKey === 'enterprise' && (
             <div className="text-xs text-text-muted dark:text-text-muted-dark flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5" />
-              <span>Geçerlilik: {new Date(settings.plan_expires_at).toLocaleDateString('tr-TR')}</span>
+              <span>{tBill.validUntil}: {new Date(settings.plan_expires_at).toLocaleDateString(dateLocale)}</span>
             </div>
           )}
         </div>
@@ -423,9 +431,9 @@ export function SubscriptionSettingsSection({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <div className="flex justify-between text-xs font-semibold">
-              <span className="text-text-secondary dark:text-text-secondary-dark">Kartvizit Kullanımı</span>
+              <span className="text-text-secondary dark:text-text-secondary-dark">{tBill.cardUsage}</span>
               <span className="text-text-primary dark:text-text-primary-dark font-extrabold">
-                {usage.cardCount} / {maxCards >= 9999 ? 'Sınırsız' : maxCards}
+                {usage.cardCount} / {maxCards >= 9999 ? tBill.unlimited : maxCards}
               </span>
             </div>
             <div className="h-2 rounded-full bg-card dark:bg-card-dark overflow-hidden border border-border dark:border-border-dark">
@@ -438,9 +446,9 @@ export function SubscriptionSettingsSection({
 
           <div className="space-y-1.5">
             <div className="flex justify-between text-xs font-semibold">
-              <span className="text-text-secondary dark:text-text-secondary-dark">Şube Kullanımı</span>
+              <span className="text-text-secondary dark:text-text-secondary-dark">{tBill.branchUsage}</span>
               <span className="text-text-primary dark:text-text-primary-dark font-extrabold">
-                {usage.branchCount} / {maxBranches >= 999 ? 'Sınırsız' : maxBranches}
+                {usage.branchCount} / {maxBranches >= 999 ? tBill.unlimited : maxBranches}
               </span>
             </div>
             <div className="h-2 rounded-full bg-card dark:bg-card-dark overflow-hidden border border-border dark:border-border-dark">
@@ -457,7 +465,7 @@ export function SubscriptionSettingsSection({
             <div className="flex items-center gap-2">
               <Clock className="w-4 h-4 shrink-0" />
               <span>
-                <strong>{pendingOrder.plan_key}</strong> paketi için <strong>{formatTry(pendingOrder.amount)}</strong> tutarında Havale/EFT bildiriminiz (Ref: {pendingOrder.payment_ref}) SaaS Süper Admin onayı bekliyor.
+                <strong>{pendingOrder.plan_key}</strong> {tBill.pendingMsgBefore} <strong>{formatTry(pendingOrder.amount, lang)}</strong> {tBill.pendingMsgMid} {pendingOrder.payment_ref}{tBill.pendingMsgAfter}
               </span>
             </div>
           </div>
@@ -469,7 +477,8 @@ export function SubscriptionSettingsSection({
         {plans.map((plan) => {
           const isCurrent = plan.plan_key === currentPlanKey;
           const price = cycle === 'yearly' ? plan.price_yearly : plan.price_monthly;
-          const features = Array.isArray(plan.features_tr) ? plan.features_tr : [];
+          const locPlan = localizePlan(plan, lang);
+          const features = locPlan?.features || [];
 
           return (
             <div
@@ -485,31 +494,31 @@ export function SubscriptionSettingsSection({
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <span className="font-extrabold text-base text-text-primary dark:text-text-primary-dark">
-                    {plan.name_tr}
+                    {locPlan?.name || plan.name_tr}
                   </span>
                   {isCurrent ? (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-600 inline-flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> Mevcut
+                      <CheckCircle2 className="w-3 h-3" /> {tBill.currentBadge}
                     </span>
-                  ) : plan.badge_tr ? (
+                  ) : locPlan?.badge ? (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-action/15 text-action">
-                      {plan.badge_tr}
+                      {locPlan.badge}
                     </span>
                   ) : null}
                 </div>
 
                 <div className="text-2xl font-black text-text-primary dark:text-text-primary-dark mb-1">
-                  {formatTry(price)}
+                  {formatTry(price, lang)}
                   {Number(price) > 0 && (
                     <span className="text-xs font-normal text-text-muted ml-1">
-                      {cycle === 'yearly' ? '/ yıl' : '/ ay'}
+                      {cycle === 'yearly' ? tBill.perYear : tBill.perMonth}
                     </span>
                   )}
                 </div>
 
                 <div className="text-[11px] font-bold text-text-secondary dark:text-text-secondary-dark mb-3">
-                  {plan.max_cards >= 9999 ? 'Sınırsız' : plan.max_cards} Kartvizit •{' '}
-                  {plan.max_branches >= 999 ? 'Sınırsız' : plan.max_branches} Şube
+                  {plan.max_cards >= 9999 ? tBill.unlimited : plan.max_cards} {tBill.cardsUnit} •{' '}
+                  {plan.max_branches >= 999 ? tBill.unlimited : plan.max_branches} {tBill.branchesUnit}
                 </div>
 
                 <ul className="space-y-1.5 text-xs text-text-secondary dark:text-text-secondary-dark mb-4">
@@ -534,10 +543,10 @@ export function SubscriptionSettingsSection({
               >
                 <span>
                   {isCurrent
-                    ? 'Aktif Paketiniz'
+                    ? tBill.activePlanBtn
                     : Number(price) === 0
-                    ? 'Bu Pakete Geç'
-                    : 'Paketi Seç & Öde'}
+                    ? tBill.switchFreeBtn
+                    : tBill.selectPayBtn}
                 </span>
                 {!isCurrent && <ArrowUpRight className="w-3.5 h-3.5" />}
               </button>
@@ -551,35 +560,37 @@ export function SubscriptionSettingsSection({
         <div className="pt-2 space-y-2">
           <div className="text-xs font-extrabold text-text-secondary dark:text-text-secondary-dark flex items-center gap-1.5">
             <Receipt className="w-3.5 h-3.5 text-action" />
-            <span>Ödeme &amp; Sipariş Geçmişi</span>
+            <span>{tBill.ordersTitle}</span>
           </div>
           <div className="overflow-x-auto rounded-xl border border-border dark:border-border-dark">
             <table className="w-full text-xs text-left">
               <thead className="bg-surface dark:bg-surface-dark text-text-muted">
                 <tr>
-                  <th className="px-3 py-2 font-bold">Referans</th>
-                  <th className="px-3 py-2 font-bold">Paket</th>
-                  <th className="px-3 py-2 font-bold">Tutar</th>
-                  <th className="px-3 py-2 font-bold">Yöntem</th>
-                  <th className="px-3 py-2 font-bold">Durum</th>
+                  <th className="px-3 py-2 font-bold">{tBill.colRef}</th>
+                  <th className="px-3 py-2 font-bold">{tBill.colPlan}</th>
+                  <th className="px-3 py-2 font-bold">{tBill.colAmount}</th>
+                  <th className="px-3 py-2 font-bold">{tBill.colMethod}</th>
+                  <th className="px-3 py-2 font-bold">{tBill.colStatus}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border dark:divide-border-dark">
-                {orders.slice(0, 6).map((o) => (
+                {orders.slice(0, 6).map((o) => {
+                  const oPlan = localizePlan({ plan_key: o.plan_key, name_tr: o.plan_name_tr }, lang);
+                  return (
                   <tr key={o.id}>
                     <td className="px-3 py-2 font-mono">{o.payment_ref || o.id.slice(0, 8)}</td>
-                    <td className="px-3 py-2 font-semibold">{o.plan_name_tr || o.plan_key}</td>
-                    <td className="px-3 py-2 font-bold">{formatTry(o.amount)}</td>
+                    <td className="px-3 py-2 font-semibold">{oPlan?.name || o.plan_name_tr || o.plan_key}</td>
+                    <td className="px-3 py-2 font-bold">{formatTry(o.amount, lang)}</td>
                     <td className="px-3 py-2">
                       {o.payment_method === 'paytr'
-                        ? 'PayTR Sanal POS'
+                        ? tBill.methodPaytr
                         : o.payment_method === 'card'
-                        ? `Kart (*${o.card_last4 || '****'})`
+                        ? `${tBill.methodCard} (*${o.card_last4 || '****'})`
                         : o.payment_method === 'bank_transfer'
-                        ? 'Havale / EFT'
+                        ? tBill.methodBank
                         : o.payment_method === 'super_admin'
-                        ? 'Süper Admin'
-                        : 'Ücretsiz'}
+                        ? tBill.methodAdmin
+                        : tBill.methodFree}
                     </td>
                     <td className="px-3 py-2">
                       <span
@@ -591,11 +602,12 @@ export function SubscriptionSettingsSection({
                             : 'bg-rose-500/15 text-rose-600'
                         }`}
                       >
-                        {o.status === 'paid' ? 'Aktif / Ödendi' : o.status === 'pending_approval' ? 'Onay Bekliyor' : 'İptal'}
+                        {o.status === 'paid' ? tBill.statusPaid : o.status === 'pending_approval' ? tBill.statusPending : tBill.statusCancelled}
                       </span>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

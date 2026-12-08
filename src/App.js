@@ -7218,7 +7218,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
   const handleCheckDomain = async () => {
     const clean = (localSettings.custom_domain || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
     if (!clean) {
-      if (showAlert) showAlert('Önce özel alan adınızı yazın (örn. kart.firmaniz.com).', 'error');
+      if (showAlert) showAlert(tSet.alerts.checkDomainFirst, 'error');
       return;
     }
     setIsCheckingDomain(true);
@@ -7227,12 +7227,12 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
       const r = await apiCall(`${API_ENDPOINT}/admin/domain-status?domain=${encodeURIComponent(clean)}`);
       const json = await r.json().catch(() => ({}));
       if (!r.ok) {
-        setDomainStatus({ dnsVerified: false, status: 'error', message: json.error || 'DNS kontrolü yapılamadı.' });
+        setDomainStatus({ dnsVerified: false, status: 'error', message: json.error || tSet.alerts.domainCheckFail });
       } else {
         setDomainStatus(json);
       }
     } catch {
-      setDomainStatus({ dnsVerified: false, status: 'error', message: 'Sunucuyla DNS doğrulaması yapılamadı.' });
+      setDomainStatus({ dnsVerified: false, status: 'error', message: tSet.alerts.domainVerifyError });
     } finally {
       setIsCheckingDomain(false);
     }
@@ -7375,10 +7375,10 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
       } else {
         const errorData = await res.json().catch(() => ({}));
         console.error('Save failed:', errorData);
-        if (showAlert) showAlert(errorData.error || 'Ayarlar kaydedilemedi. Lütfen tekrar deneyin.', 'error');
+        if (showAlert) showAlert(errorData.error || tSet.alerts.saveError, 'error');
       }
     } catch (e) {
-      if (showAlert) showAlert('Ayarlar kaydedilirken bir hata oluştu.', 'error');
+      if (showAlert) showAlert(tSet.alerts.saveGenericError, 'error');
     } finally {
       setIsSaving(false);
     }
@@ -7465,13 +7465,13 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
 
   const removeColor = (colorIndex) => {
     if (localSettings.theme_colors.length <= 1) {
-      if (showAlert) showAlert('En az bir kartvizit rengi bulunmalıdır.', 'error');
+      if (showAlert) showAlert(tSet.alerts.minOneColor, 'error');
       return;
     }
     const colorName = localSettings.theme_colors[colorIndex]?.name;
     if (showConfirm) {
       showConfirm(
-        `"${colorName}" rengini silmek istediğinize emin misiniz?`,
+        `"${colorName}" ${tSet.alerts.deleteColorConfirm}`,
         () => {
           setLocalSettings(prev => ({
             ...prev,
@@ -7484,9 +7484,9 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
           }
           setPreviewColorIndex(0);
         },
-        'Rengi Sil',
-        'Sil',
-        'İptal'
+        tSet.alerts.deleteColorTitle,
+        tSet.alerts.deleteBtn,
+        tSet.alerts.cancelBtn
       );
     }
   };
@@ -7517,7 +7517,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                 type="button"
                 onClick={onBack}
                 className="w-9 h-9 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark flex items-center justify-center text-text-secondary hover:border-action transition-colors shrink-0"
-                title="Panele Dön"
+                title={tSet.backToPanel}
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
@@ -7625,30 +7625,30 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                   <div>
                     <h2 className="text-base font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
                       <Building2 className="w-4 h-4 text-action" />
-                      <span>Kurum Kimliği, Logo &amp; Sabit Linkler</span>
+                      <span>{tSet.brand.identityTitle}</span>
                     </h2>
                     <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
-                      Kurum adı, logo, varsayılan kapak görseli ve sabit kurumsal linkler tüm ekip kartlarına yansır.
+                      {tSet.brand.identitySubtitle}
                     </p>
                   </div>
 
                   <div>
                     <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark mb-1.5">
-                      Kurum / Şirket Adı
+                      {tSet.brand.orgNameLabel}
                     </label>
                     <input
                       type="text"
                       value={localSettings.default_organisation || ''}
                       onChange={(e) => setLocalSettings(prev => ({ ...prev, default_organisation: e.target.value }))}
                       className="w-full px-4 py-2.5 rounded-xl border border-border dark:border-border-dark bg-surface dark:bg-surface-dark text-sm font-medium text-text-primary dark:text-text-primary-dark focus:outline-none focus:ring-2 focus:ring-focus-ring"
-                      placeholder="Örn. Go2Tek Teknoloji A.Ş."
+                      placeholder={tSet.brand.orgNamePlaceholder}
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                     {/* Company Logo */}
                     <div className="p-4 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark space-y-2.5">
-                      <div className="text-xs font-bold text-text-primary dark:text-text-primary-dark">Şirket Logosu</div>
+                      <div className="text-xs font-bold text-text-primary dark:text-text-primary-dark">{tSet.brand.logoLabel}</div>
                       {localSettings.company_logo_url ? (
                         <div className="flex items-center justify-between gap-2">
                           <img src={localSettings.company_logo_url} alt="Logo" className="h-10 max-w-[130px] object-contain rounded" />
@@ -7657,13 +7657,13 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                             onClick={() => setLocalSettings(prev => ({ ...prev, company_logo_url: '' }))}
                             className="text-xs text-rose-500 font-bold hover:underline"
                           >
-                            Kaldır
+                            {tSet.brand.removeBtn}
                           </button>
                         </div>
                       ) : (
                         <label className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl border border-dashed border-border dark:border-border-dark hover:border-action cursor-pointer text-xs font-bold bg-card dark:bg-card-dark transition-colors">
                           <Upload className="w-3.5 h-3.5 text-action" />
-                          <span>{isUploadingBrandAsset ? 'Yükleniyor...' : 'Logo Yükle'}</span>
+                          <span>{isUploadingBrandAsset ? tSet.brand.uploading : tSet.brand.uploadLogoBtn}</span>
                           <input
                             type="file"
                             accept="image/*"
@@ -7681,7 +7681,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                                   const { url } = await r.json();
                                   setLocalSettings(prev => ({ ...prev, company_logo_url: url }));
                                 } else {
-                                  if (showAlert) showAlert('Logo yüklenemedi', 'error');
+                                  if (showAlert) showAlert(tSet.alerts.logoUploadFail, 'error');
                                 }
                               } finally {
                                 setIsUploadingBrandAsset(false);
@@ -7695,22 +7695,22 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
 
                     {/* Default Corporate Cover */}
                     <div className="p-4 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark space-y-2.5">
-                      <div className="text-xs font-bold text-text-primary dark:text-text-primary-dark">Ortak Kapak Görseli</div>
+                      <div className="text-xs font-bold text-text-primary dark:text-text-primary-dark">{tSet.brand.coverLabel}</div>
                       {localSettings.default_cover_url ? (
                         <div className="flex items-center justify-between gap-2">
-                          <img src={localSettings.default_cover_url} alt="Kapak" className="h-10 w-24 object-cover rounded" />
+                          <img src={localSettings.default_cover_url} alt={tSet.brand.coverLabel} className="h-10 w-24 object-cover rounded" />
                           <button
                             type="button"
                             onClick={() => setLocalSettings(prev => ({ ...prev, default_cover_url: '' }))}
                             className="text-xs text-rose-500 font-bold hover:underline"
                           >
-                            Kaldır
+                            {tSet.brand.removeBtn}
                           </button>
                         </div>
                       ) : (
                         <label className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl border border-dashed border-border dark:border-border-dark hover:border-action cursor-pointer text-xs font-bold bg-card dark:bg-card-dark transition-colors">
                           <Upload className="w-3.5 h-3.5 text-action" />
-                          <span>{isUploadingBrandAsset ? 'Yükleniyor...' : 'Kapak Yükle'}</span>
+                          <span>{isUploadingBrandAsset ? tSet.brand.uploading : tSet.brand.uploadCoverBtn}</span>
                           <input
                             type="file"
                             accept="image/*"
@@ -7728,7 +7728,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                                   const { url } = await r.json();
                                   setLocalSettings(prev => ({ ...prev, default_cover_url: url }));
                                 } else {
-                                  if (showAlert) showAlert('Kapak görseli yüklenemedi', 'error');
+                                  if (showAlert) showAlert(tSet.alerts.coverUploadFail, 'error');
                                 }
                               } finally {
                                 setIsUploadingBrandAsset(false);
@@ -7745,7 +7745,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                   <div className="pt-4 border-t border-border dark:border-border-dark space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-text-primary dark:text-text-primary-dark">
-                        Zorunlu Kurumsal Linkler (Katalog, Web Sitesi vb.)
+                        {tSet.brand.mandatoryLinksLabel}
                       </span>
                       <button
                         type="button"
@@ -7757,12 +7757,12 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                         }
                         className="px-3 py-1.5 rounded-full bg-action/10 text-action text-xs font-bold inline-flex items-center gap-1 hover:bg-action/20 transition-colors"
                       >
-                        <Plus className="w-3.5 h-3.5" /> Link Ekle
+                        <Plus className="w-3.5 h-3.5" /> {tSet.brand.addLinkBtn}
                       </button>
                     </div>
                     {(localSettings.mandatory_links || []).length === 0 ? (
                       <p className="text-xs text-text-muted dark:text-text-muted-dark">
-                        Henüz sabit kurumsal link eklenmedi. Eklediğiniz bağlantılar tüm personel kartlarında otomatik görünür.
+                        {tSet.brand.noMandatoryLinks}
                       </p>
                     ) : (
                       <div className="space-y-2">
@@ -7777,7 +7777,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                                   mandatory_links: prev.mandatory_links.map((item, i) => i === idx ? { ...item, title: e.target.value } : item),
                                 }))
                               }
-                              placeholder="Örn. 2026 Ürün Kataloğu"
+                              placeholder={tSet.brand.linkTitlePlaceholder}
                               className="sm:col-span-5 px-3 py-2 rounded-lg bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs"
                             />
                             <input
@@ -7789,7 +7789,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                                   mandatory_links: prev.mandatory_links.map((item, i) => i === idx ? { ...item, url: e.target.value } : item),
                                 }))
                               }
-                              placeholder="https://sirketiniz.com/katalog.pdf"
+                              placeholder={tSet.brand.linkUrlPlaceholder}
                               className="sm:col-span-6 px-3 py-2 rounded-lg bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs"
                             />
                             <button
@@ -7816,10 +7816,10 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                   <div>
                     <h2 className="text-base font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
                       <ShoppingCart className="w-4 h-4 text-action" />
-                      <span>Yerel Mağaza &amp; Pazaryeri Linkleri</span>
+                      <span>{tSet.brand.localStoresTitle}</span>
                     </h2>
                     <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
-                      Doldurduğunuz mağaza bağlantıları hem kurumsal mini web sitenizde hem de tüm ekip üyelerinizin dijital kartvizitlerinde otomatik olarak marka rozetleriyle görünür.
+                      {tSet.brand.localStoresSubtitle}
                     </p>
                   </div>
                   <div className="space-y-2.5">
@@ -7855,10 +7855,10 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                 <section className="bg-card dark:bg-card-dark rounded-2xl border border-border dark:border-border-dark p-6 shadow-sm space-y-5">
                   <div>
                     <h2 className="text-base font-extrabold text-text-primary dark:text-text-primary-dark">
-                      Panel Renk Teması &amp; Varsayılan Şablon
+                      {tSet.brand.themeTitle}
                     </h2>
                     <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
-                      Yönetim paneli temasını ve yeni kartvizitler için varsayılan tasarım düzenini seçin.
+                      {tSet.brand.themeSubtitle}
                     </p>
                   </div>
 
@@ -7867,8 +7867,8 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                       { id: 'kardly', title: 'Kardly', dot: '#F43F7A' },
                       { id: 'indigo', title: 'Indigo', dot: '#4F46E5' },
                       { id: 'sunset', title: 'Sunset', dot: '#F59E0B' },
-                      { id: 'emerald', title: 'Zümrüt', dot: '#059669' },
-                      { id: 'obsidian', title: 'Obsidyen', dot: '#B45309' },
+                      { id: 'emerald', title: tSet.brand.presetEmerald, dot: '#059669' },
+                      { id: 'obsidian', title: tSet.brand.presetObsidian, dot: '#B45309' },
                       { id: 'minimal', title: 'Minimal', dot: '#171717' },
                     ].map(opt => {
                       const isSelected = (localSettings.theme_variant || 'kardly') === opt.id;
@@ -7898,8 +7898,8 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                     />
                     <div className="pt-3 border-t border-border dark:border-border-dark">
                       <Toggle
-                        label="Mevcut tüm kartvizitlere uygula"
-                        description="Açıkken Kaydet’e bastığınızda kurumunuzdaki tüm mevcut kartvizitlerin şablonu, seçili rengi ve kurum adı anında güncellenir."
+                        label={tSet.brand.applyAllLabel}
+                        description={tSet.brand.applyAllDesc}
                         checked={applyToExistingCards}
                         onChange={setApplyToExistingCards}
                       />
@@ -7912,10 +7912,10 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h2 className="text-base font-extrabold text-text-primary dark:text-text-primary-dark">
-                        Kartvizit Renk Paletleri
+                        {tSet.brand.palettesTitle}
                       </h2>
                       <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
-                        Ekibinizin kullanabileceği kurumsal renk ve gradyanları düzenleyin.
+                        {tSet.brand.palettesSubtitle}
                       </p>
                     </div>
                     <button
@@ -7923,7 +7923,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                       onClick={addColor}
                       className="text-xs font-bold text-action flex items-center gap-1.5 px-3.5 py-2 bg-action/10 rounded-full hover:bg-action/20 transition-colors shrink-0"
                     >
-                      <Plus className="w-3.5 h-3.5" /> Renk Ekle
+                      <Plus className="w-3.5 h-3.5" /> {tSet.brand.addColorBtn}
                     </button>
                   </div>
 
@@ -7941,33 +7941,33 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                         {editingColorIndex === index ? (
                           <div className="space-y-4" onClick={(e) => e.stopPropagation()}>
                             <div className="flex justify-between items-center">
-                              <h4 className="font-bold text-sm text-text-primary dark:text-text-primary-dark">Düzenleniyor: {color.name}</h4>
+                              <h4 className="font-bold text-sm text-text-primary dark:text-text-primary-dark">{tSet.brand.editingPrefix}: {color.name}</h4>
                               <div className="flex gap-2">
                                 <button
                                   type="button"
                                   onClick={() => setEditingColorIndex(null)}
                                   className="px-3 py-1 text-xs font-bold bg-action text-white rounded-full hover:opacity-90"
                                 >
-                                  Tamam
+                                  {tSet.brand.doneBtn}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => removeColor(index)}
                                   className="px-3 py-1 text-xs font-bold bg-error-bg dark:bg-error-bg-dark text-error-text dark:text-error-text-dark border border-error-border dark:border-error-border-dark rounded-full"
                                 >
-                                  Sil
+                                  {tSet.brand.deleteBtn}
                                 </button>
                               </div>
                             </div>
 
                             <Input
-                              label="Renk Adı"
+                              label={tSet.brand.colorNameLabel}
                               value={color.name}
                               onChange={(v) => updateColor(index, 'name', v)}
                             />
 
                             <div>
-                              <label className="text-xs font-semibold text-text-primary dark:text-text-secondary-dark mb-2 block">Renk Tipi</label>
+                              <label className="text-xs font-semibold text-text-primary dark:text-text-secondary-dark mb-2 block">{tSet.brand.colorTypeLabel}</label>
                               <div className="flex gap-2">
                                 <button
                                   type="button"
@@ -7978,7 +7978,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                                       : 'bg-card dark:bg-surface-dark border-border dark:border-border-dark text-text-secondary dark:text-text-secondary-dark'
                                   }`}
                                 >
-                                  Hazır Palet
+                                  {tSet.brand.presetPaletteBtn}
                                 </button>
                                 <button
                                   type="button"
@@ -7989,7 +7989,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                                       : 'bg-card dark:bg-surface-dark border-border dark:border-border-dark text-text-secondary dark:text-text-secondary-dark'
                                   }`}
                                 >
-                                  Özel HEX Renk
+                                  {tSet.brand.customHexBtn}
                                 </button>
                               </div>
                             </div>
@@ -7997,16 +7997,16 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                             {(color.colorType || 'standard') === 'standard' ? (
                               <>
                                 <ColorSelector
-                                  label="Ana Renk"
+                                  label={tSet.brand.mainColorLabel}
                                   selectedColor={color.baseColor || 'rose'}
                                   onSelect={(selected) => updateColor(index, 'baseColor', selected)}
                                 />
-                                <p className="text-xs text-text-muted dark:text-text-muted-dark">İkinci gradyan rengi otomatik olarak uyumlu seçilir.</p>
+                                <p className="text-xs text-text-muted dark:text-text-muted-dark">{tSet.brand.autoComplementaryHint}</p>
                               </>
                             ) : (
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                  <label className="text-xs font-semibold text-text-primary dark:text-text-secondary-dark mb-1.5 block">Ana Renk (Buton &amp; Başlangıç)</label>
+                                  <label className="text-xs font-semibold text-text-primary dark:text-text-secondary-dark mb-1.5 block">{tSet.brand.primaryHexLabel}</label>
                                   <div className="flex gap-2 items-center">
                                     <input
                                       type="color"
@@ -8025,7 +8025,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                                 </div>
 
                                 <div>
-                                  <label className="text-xs font-semibold text-text-primary dark:text-text-secondary-dark mb-1.5 block">İkinci Renk (Gradyan Bitiş)</label>
+                                  <label className="text-xs font-semibold text-text-primary dark:text-text-secondary-dark mb-1.5 block">{tSet.brand.secondaryHexLabel}</label>
                                   <div className="flex gap-2 items-center">
                                     <input
                                       type="color"
@@ -8046,7 +8046,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                             )}
 
                             <div>
-                              <label className="text-xs font-semibold text-text-primary dark:text-text-secondary-dark mb-1.5 block">Gradyan Önizleme</label>
+                              <label className="text-xs font-semibold text-text-primary dark:text-text-secondary-dark mb-1.5 block">{tSet.brand.gradientPreviewLabel}</label>
                               <div
                                 className="w-full h-12 rounded-container shadow-inner"
                                 style={{ background: color.gradientStyle || 'linear-gradient(135deg, #F43F7A, #7C3AED)' }}
@@ -8062,7 +8062,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                               />
                               <div>
                                 <div className="font-bold text-sm text-text-primary dark:text-text-primary-dark">
-                                  {color.name || (color.baseColor ? color.baseColor.charAt(0).toUpperCase() + color.baseColor.slice(1) : 'Renk')}
+                                  {color.name || (color.baseColor ? color.baseColor.charAt(0).toUpperCase() + color.baseColor.slice(1) : tSet.brand.defaultColorName)}
                                 </div>
                                 <div className="text-xs text-text-muted dark:text-text-muted-dark font-mono">
                                   {color.hexBase || '#F43F7A'} → {color.hexSecondary || color.hexBase || '#7C3AED'}
@@ -8074,7 +8074,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                               onClick={(e) => { e.stopPropagation(); setPreviewColorIndex(index); setEditingColorIndex(index); }}
                               className="px-3 py-1.5 text-xs font-bold bg-card dark:bg-card-dark border border-border dark:border-border-dark rounded-full hover:border-action flex items-center gap-1 text-text-primary dark:text-text-primary-dark transition-colors"
                             >
-                              <Edit3 className="w-3.5 h-3.5" /> Düzenle
+                              <Edit3 className="w-3.5 h-3.5" /> {tSet.brand.editBtn}
                             </button>
                           </div>
                         )}
@@ -8092,10 +8092,10 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                   <div>
                     <h2 className="text-base font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
                       <Globe className="w-4 h-4 text-action" />
-                      <span>Herkese Açık Ekip Dizini &amp; Özel Domain</span>
+                      <span>{tSet.permissions.dirTitle}</span>
                     </h2>
                     <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
-                      Kurumsal ekip rehberinizi yayınlayın ve kendi alt alan adınızı bağlayın.
+                      {tSet.permissions.dirSubtitle}
                     </p>
                   </div>
 
@@ -8109,10 +8109,10 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                       />
                       <div>
                         <div className="text-sm font-bold text-text-primary dark:text-text-primary-dark">
-                          Herkese Açık Kurumsal Ekip Dizini (/{settings?.org_slug || 'firma'}/ekip)
+                          {tSet.permissions.dirEnableLabel} (/{settings?.org_slug || 'firma'}/ekip)
                         </div>
                         <div className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
-                          Aktif çalışan kartvizitleriniz şube filtreli ve aramalı tek bir rehberde listelenir.
+                          {tSet.permissions.dirEnableDesc}
                         </div>
                       </div>
                     </label>
@@ -8123,14 +8123,14 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                         rel="noopener noreferrer"
                         className="px-3.5 py-2 rounded-xl bg-action/10 text-action text-xs font-bold hover:bg-action/20 whitespace-nowrap text-center"
                       >
-                        Ekip Sayfasını Aç
+                        {tSet.permissions.openDirBtn}
                       </a>
                     )}
                   </div>
 
                   <div className="space-y-3">
                     <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark">
-                      Özel Kurumsal Alan Adı (CNAME)
+                      {tSet.permissions.customDomainLabel}
                     </label>
                     <div className="flex flex-col sm:flex-row gap-2">
                       <input
@@ -8140,7 +8140,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                           setLocalSettings(prev => ({ ...prev, custom_domain: e.target.value }));
                           if (domainStatus) setDomainStatus(null);
                         }}
-                        placeholder="kart.firmaniz.com"
+                        placeholder={tSet.permissions.customDomainPlaceholder}
                         className="flex-1 min-w-0 px-4 py-2.5 bg-surface dark:bg-surface-dark border border-border dark:border-border-dark rounded-xl text-sm text-text-primary dark:text-text-primary-dark"
                       />
                       <button
@@ -8150,7 +8150,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                         className="px-4 py-2.5 rounded-xl bg-action/10 hover:bg-action/20 text-action text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60 shrink-0"
                       >
                         <RefreshCw className={`w-3.5 h-3.5 ${isCheckingDomain ? 'animate-spin' : ''}`} />
-                        <span>{isCheckingDomain ? 'Kontrol Ediliyor...' : 'DNS Doğrula'}</span>
+                        <span>{isCheckingDomain ? tSet.permissions.checkingBtn : tSet.permissions.verifyDnsBtn}</span>
                       </button>
                     </div>
 
@@ -8166,10 +8166,18 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                           <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                         )}
                         <div className="space-y-1">
-                          <div className="font-bold">{domainStatus.message}</div>
+                          <div className="font-bold">
+                            {lang === 'tr'
+                              ? domainStatus.message
+                              : domainStatus.dnsVerified
+                              ? `${tSet.permissions.dnsVerifiedMsg} (${domainStatus.domain || ''})`
+                              : domainStatus.status === 'error'
+                              ? domainStatus.message
+                              : tSet.permissions.dnsUnconfiguredMsg}
+                          </div>
                           {domainStatus.dnsVerified && (
                             <div className="text-[11px] opacity-85">
-                              Not: DNS yönlendirmesinden sonra SSL (HTTPS) sertifikasının aktif olması için alan adının sunucu panelinden de onaylanması gerekir.
+                              {tSet.permissions.sslNote}
                             </div>
                           )}
                         </div>
@@ -8178,25 +8186,25 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
 
                     <div className="p-3.5 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark space-y-2.5">
                       <div className="text-[11px] font-bold text-text-primary dark:text-text-primary-dark">
-                        DNS Kaydı Kurulum Rehberi:
+                        {tSet.permissions.dnsGuideTitle}
                       </div>
                       <div className="grid grid-cols-3 gap-2 text-[11px] font-mono bg-card dark:bg-card-dark p-2.5 rounded-lg border border-border/70 dark:border-border-dark">
                         <div>
-                          <span className="text-[10px] font-sans uppercase text-text-muted block">Kayıt Tipi</span>
+                          <span className="text-[10px] font-sans uppercase text-text-muted block">{tSet.permissions.dnsTypeLabel}</span>
                           <span className="font-bold text-action">CNAME</span>
                         </div>
                         <div className="min-w-0">
-                          <span className="text-[10px] font-sans uppercase text-text-muted block">Ad / Host</span>
+                          <span className="text-[10px] font-sans uppercase text-text-muted block">{tSet.permissions.dnsHostLabel}</span>
                           <span className="font-bold truncate block">
                             {(() => {
                               const cleaned = (localSettings.custom_domain || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
                               const parts = cleaned.split('.').filter(Boolean);
-                              return parts.length >= 3 ? parts.slice(0, parts.length - 2).join('.') : (parts[0] || 'kart');
+                              return parts.length >= 3 ? parts.slice(0, parts.length - 2).join('.') : (parts[0] || (lang === 'tr' ? 'kart' : lang === 'de' ? 'karte' : 'card'));
                             })()}
                           </span>
                         </div>
                         <div className="min-w-0">
-                          <span className="text-[10px] font-sans uppercase text-text-muted block">Hedef / Değer</span>
+                          <span className="text-[10px] font-sans uppercase text-text-muted block">{tSet.permissions.dnsTargetLabel}</span>
                           <span className="font-bold truncate block">kardly.site</span>
                         </div>
                       </div>
@@ -8206,12 +8214,12 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                         return (
                           <div className="text-[11px] text-text-muted dark:text-text-muted-dark space-y-1 pt-0.5">
                             <div>
-                              <span className="font-bold text-text-secondary dark:text-text-secondary-dark">Kurumsal Mini Site:</span>{' '}
+                              <span className="font-bold text-text-secondary dark:text-text-secondary-dark">{tSet.permissions.dnsMiniSitePreview}</span>{' '}
                               <code className="text-action">https://{cleanPreview}</code>
                             </div>
                             <div>
-                              <span className="font-bold text-text-secondary dark:text-text-secondary-dark">Çalışan Kartviziti:</span>{' '}
-                              <code className="text-action">https://{cleanPreview}/personel-adi</code>
+                              <span className="font-bold text-text-secondary dark:text-text-secondary-dark">{tSet.permissions.dnsCardPreview}</span>{' '}
+                              <code className="text-action">https://{cleanPreview}/{tSet.permissions.dnsSampleSlug}</code>
                             </div>
                           </div>
                         );
@@ -8224,50 +8232,50 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                   <div>
                     <h2 className="text-base font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
                       <ShieldCheck className="w-4 h-4 text-action" />
-                      <span>Çalışan Düzenleme Kilitleri</span>
+                      <span>{tSet.permissions.locksTitle}</span>
                     </h2>
                     <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
-                      Personelinizin kendi kartviziti üzerinde değiştirebileceği alanları belirleyin.
+                      {tSet.permissions.locksSubtitle}
                     </p>
                   </div>
 
                   <div className="divide-y divide-border dark:divide-border-dark">
                     <div className="py-3.5 first:pt-1">
                       <Toggle
-                        label="Kartvizit rengi seçimine izin ver"
-                        description="Açıkken kullanıcılar kurumsal renk paletinden seçim yapabilir. Kapalıyken tüm kartlar ilk rengi kullanır."
+                        label={tSet.permissions.lockThemeLabel}
+                        description={tSet.permissions.lockThemeDesc}
                         checked={localSettings.allow_theme_customisation === true}
                         onChange={(checked) => setLocalSettings(prev => ({ ...prev, allow_theme_customisation: checked }))}
                       />
                     </div>
                     <div className="py-3.5">
                       <Toggle
-                        label="Profil fotoğrafı ve kapak görseli yükleme"
-                        description="Açıkken kullanıcılar kendi avatar ve kapak görsellerini yükleyebilir. Kapalıyken ortak görseller kilitlenir."
+                        label={tSet.permissions.lockImageLabel}
+                        description={tSet.permissions.lockImageDesc}
                         checked={localSettings.allow_image_customisation === true}
                         onChange={(checked) => setLocalSettings(prev => ({ ...prev, allow_image_customisation: checked }))}
                       />
                     </div>
                     <div className="py-3.5">
                       <Toggle
-                        label="Özel bağlantı (link) ekleme"
-                        description="Açıkken kullanıcılar kartlarına web, portfolyo veya mağaza bağlantıları ekleyebilir."
+                        label={tSet.permissions.lockLinksLabel}
+                        description={tSet.permissions.lockLinksDesc}
                         checked={localSettings.allow_links_customisation === true}
                         onChange={(checked) => setLocalSettings(prev => ({ ...prev, allow_links_customisation: checked }))}
                       />
                     </div>
                     <div className="py-3.5">
                       <Toggle
-                        label="Gizlilik ayarlarını değiştirme"
-                        description="Açıkken kullanıcılar tıklayarak bilgi gösterme ve arama motoru gizleme seçeneklerini yönetebilir."
+                        label={tSet.permissions.lockPrivacyLabel}
+                        description={tSet.permissions.lockPrivacyDesc}
                         checked={localSettings.allow_privacy_customisation === true}
                         onChange={(checked) => setLocalSettings(prev => ({ ...prev, allow_privacy_customisation: checked }))}
                       />
                     </div>
                     <div className="py-3.5 last:pb-1">
                       <Toggle
-                        label="Bilgilerini Gönder (WhatsApp / E-posta / Ara)"
-                        description="Açıkken kullanıcılar ziyaretçilerin kendilerine WhatsApp, e-posta veya arama ile bilgi göndermesini açıp kapatabilir."
+                        label={tSet.permissions.lockSendDetailsLabel}
+                        description={tSet.permissions.lockSendDetailsDesc}
                         checked={localSettings.allow_send_details_customisation === true}
                         onChange={(checked) => setLocalSettings(prev => ({ ...prev, allow_send_details_customisation: checked }))}
                       />
@@ -8286,17 +8294,17 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                 <div>
                   <h2 className="text-base font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-action" />
-                    <span>CRM Webhook &amp; Lead Bildirimleri</span>
+                    <span>{tSet.integrations.crmTitle}</span>
                   </h2>
                   <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
-                    Ziyaretçiler kartvizitten bilgi bıraktığında anlık e-posta bildirimi alın veya CRM/Zapier/n8n akışınızı tetikleyin.
+                    {tSet.integrations.crmSubtitle}
                   </p>
                 </div>
 
                 <div className="p-4 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark">
                   <Toggle
-                    label="Yeni lead geldiğinde kart sahibine e-posta bildirimi gönder"
-                    description="Açıkken form dolduran her ziyaretçi kart sahibinin e-posta adresine anında iletilir."
+                    label={tSet.integrations.notifyEmailLabel}
+                    description={tSet.integrations.notifyEmailDesc}
                     checked={localSettings.notify_leads_email !== false}
                     onChange={(checked) => setLocalSettings(prev => ({ ...prev, notify_leads_email: checked }))}
                   />
@@ -8304,14 +8312,14 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
 
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-text-primary dark:text-text-primary-dark">
-                    Webhook URL (Opsiyonel — HubSpot, Zapier, Make, n8n)
+                    {tSet.integrations.webhookLabel}
                   </label>
                   <div className="flex flex-col sm:flex-row gap-2.5">
                     <input
                       type="url"
                       value={localSettings.lead_webhook_url || ''}
                       onChange={(e) => setLocalSettings(prev => ({ ...prev, lead_webhook_url: e.target.value }))}
-                      placeholder="https://hooks.zapier.com/hooks/catch/..."
+                      placeholder={tSet.integrations.webhookPlaceholder}
                       className="flex-1 px-4 py-2.5 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-sm"
                     />
                     <button
@@ -8325,21 +8333,21 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                           });
                           const json = await res.json();
                           if (res.ok && json.success) {
-                            if (showAlert) showAlert('Webhook test isteği başarıyla iletildi!', 'success');
+                            if (showAlert) showAlert(tSet.alerts.webhookTestOk, 'success');
                           } else {
-                            if (showAlert) showAlert(json.error || `Webhook yanıt kodu: ${json.status || res.status}`, 'error');
+                            if (showAlert) showAlert(json.error || `HTTP ${json.status || res.status}`, 'error');
                           }
                         } catch (e) {
-                          if (showAlert) showAlert('Webhook bağlantısı test edilemedi.', 'error');
+                          if (showAlert) showAlert(tSet.alerts.webhookTestFail, 'error');
                         }
                       }}
                       className="px-5 py-2.5 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-extrabold hover:border-action disabled:opacity-40 whitespace-nowrap"
                     >
-                      Webhook Test Et
+                      {tSet.integrations.webhookTestBtn}
                     </button>
                   </div>
                   <p className="text-[11px] text-text-muted dark:text-text-muted-dark">
-                    Yeni lead geldiğinde JSON POST yükü gönderilir. Bağlantıyı test ettikten sonra sağ üstteki <strong>Ayarları Kaydet</strong> butonuna basın.
+                    {tSet.integrations.webhookHintBefore} <strong>{tSet.integrations.webhookHintBold}</strong> {tSet.integrations.webhookHintAfter}
                   </p>
 
                   {/* 3 Dakikada Google Sheets / CRM Rehberi */}
@@ -8351,10 +8359,10 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold shrink-0">
-                          Ücretsiz Rehber
+                          {tSet.integrations.guideBadge}
                         </span>
                         <span className="text-xs font-extrabold text-text-primary dark:text-text-primary-dark truncate">
-                          3 Dakikada Google Sheets veya HubSpot / Make’e Bağla
+                          {tSet.integrations.guideTitle}
                         </span>
                       </div>
                       {showWebhookGuide ? (
@@ -8376,7 +8384,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                                 : 'bg-white dark:bg-card-dark border border-border dark:border-border-dark text-text-secondary dark:text-text-secondary-dark'
                             }`}
                           >
-                            Google Sheets (Apps Script — Ücretsiz)
+                            {tSet.integrations.guideSheetsTab}
                           </button>
                           <button
                             type="button"
@@ -8387,23 +8395,23 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                                 : 'bg-white dark:bg-card-dark border border-border dark:border-border-dark text-text-secondary dark:text-text-secondary-dark'
                             }`}
                           >
-                            Make / Zapier / HubSpot JSON Örneği
+                            {tSet.integrations.guideCrmTab}
                           </button>
                         </div>
 
                         {webhookGuideTab === 'sheets' ? (
                           <div className="space-y-3">
                             <p className="text-[11px] text-text-secondary dark:text-text-secondary-dark leading-relaxed">
-                              Çalışanınız fuarda kağıt kartı okuttuğu veya müşteri form doldurduğu anda veriler <strong>2 saniyede şirketinizin ortak Google Tablosuna</strong> otomatik satır olarak düşer:
+                              {tSet.integrations.guideSheetsIntroBefore} <strong>{tSet.integrations.guideSheetsIntroBold}</strong> {tSet.integrations.guideSheetsIntroAfter}
                             </p>
                             <ol className="list-decimal list-inside space-y-1 text-[11px] text-text-primary dark:text-text-primary-dark">
-                              <li>Google Drive’da yeni bir <strong>Google E-Tablo</strong> açın ve üst menüden <strong>Uzantılar &rarr; Apps Script</strong>’e tıklayın.</li>
-                              <li>Açılan editördeki her şeyi silip aşağıdaki hazır kodu yapıştırın ve kaydedin.</li>
-                              <li>Sağ üstten <strong>Dağıt &rarr; Yeni Dağıtım &rarr; Tür: Web Uygulaması &rarr; Erişimi olan: Herkes</strong> seçip çıkan URL’yi yukarıdaki Webhook kutusuna yapıştırın.</li>
+                              <li>{tSet.integrations.step1Before} <strong>{tSet.integrations.step1Bold1}</strong> {tSet.integrations.step1Mid} <strong>{tSet.integrations.step1Bold2}</strong>{tSet.integrations.step1After}</li>
+                              <li>{tSet.integrations.step2}</li>
+                              <li>{tSet.integrations.step3Before} <strong>{tSet.integrations.step3Bold}</strong> {tSet.integrations.step3After}</li>
                             </ol>
 
                             {(() => {
-                              const appsScriptCode = `function doPost(e) {\n  var ss = SpreadsheetApp.getActiveSpreadsheet();\n  var sheet = ss.getSheets()[0];\n  if (sheet.getLastRow() === 0) {\n    sheet.appendRow([\n      'Tarih', 'Olay', 'Kurum', 'Temsilci', 'Kartvizit',\n      'Ziyaretci Adi', 'Firma', 'Unvan', 'Telefon', 'E-Posta', 'Not'\n    ]);\n  }\n  var payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');\n  if (payload.event === 'webhook.test') {\n    return ContentService\n      .createTextOutput(JSON.stringify({ ok: true, message: 'Test basarili' }))\n      .setMimeType(ContentService.MimeType.JSON);\n  }\n  var lead = payload.lead || {};\n  sheet.appendRow([\n    payload.timestamp || new Date().toISOString(),\n    payload.event || 'lead.created',\n    payload.organisation || '',\n    payload.cardOwnerName || '',\n    payload.cardSlug ? ('https://kardly.site/' + payload.cardSlug) : '',\n    lead.visitorName || '',\n    lead.visitorCompany || '',\n    lead.visitorTitle || '',\n    lead.visitorPhone || '',\n    lead.visitorEmail || '',\n    lead.notes || ''\n  ]);\n  return ContentService\n    .createTextOutput(JSON.stringify({ ok: true }))\n    .setMimeType(ContentService.MimeType.JSON);\n}`;
+                              const appsScriptCode = `function doPost(e) {\n  var ss = SpreadsheetApp.getActiveSpreadsheet();\n  var sheet = ss.getSheets()[0];\n  if (sheet.getLastRow() === 0) {\n    sheet.appendRow([\n      'Date', 'Event', 'Organization', 'Owner', 'Card URL',\n      'Visitor Name', 'Company', 'Title', 'Phone', 'Email', 'Notes'\n    ]);\n  }\n  var payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');\n  if (payload.event === 'webhook.test') {\n    return ContentService\n      .createTextOutput(JSON.stringify({ ok: true, message: 'Test OK' }))\n      .setMimeType(ContentService.MimeType.JSON);\n  }\n  var lead = payload.lead || {};\n  sheet.appendRow([\n    payload.timestamp || new Date().toISOString(),\n    payload.event || 'lead.created',\n    payload.organisation || '',\n    payload.cardOwnerName || '',\n    payload.cardSlug ? ('https://kardly.site/' + payload.cardSlug) : '',\n    lead.visitorName || '',\n    lead.visitorCompany || '',\n    lead.visitorTitle || '',\n    lead.visitorPhone || '',\n    lead.visitorEmail || '',\n    lead.notes || ''\n  ]);\n  return ContentService\n    .createTextOutput(JSON.stringify({ ok: true }))\n    .setMimeType(ContentService.MimeType.JSON);\n}`;
                               return (
                                 <div className="relative">
                                   <div className="flex items-center justify-between px-3 py-2 rounded-t-xl bg-slate-900 text-slate-200 text-[11px] font-bold">
@@ -8415,15 +8423,15 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                                           await navigator.clipboard.writeText(appsScriptCode);
                                           setCopiedWebhookSnippet(true);
                                           setTimeout(() => setCopiedWebhookSnippet(false), 2000);
-                                          if (showAlert) showAlert('Apps Script kodu kopyalandı!', 'success');
+                                          if (showAlert) showAlert(tSet.alerts.webhookCodeCopied, 'success');
                                         } catch {
-                                          if (showAlert) showAlert('Kopyalanamadı, lütfen manuel seçin.', 'error');
+                                          if (showAlert) showAlert(tSet.alerts.webhookCopyFail, 'error');
                                         }
                                       }}
                                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold transition-colors"
                                     >
                                       {copiedWebhookSnippet ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                                      {copiedWebhookSnippet ? 'Kopyalandı!' : 'Kodu Kopyala'}
+                                      {copiedWebhookSnippet ? tSet.integrations.copiedCode : tSet.integrations.copyCode}
                                     </button>
                                   </div>
                                   <pre className="p-3 rounded-b-xl bg-slate-950 text-emerald-300 text-[11px] font-mono overflow-x-auto max-h-56 leading-relaxed">
@@ -8436,23 +8444,23 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                         ) : (
                           <div className="space-y-2.5">
                             <p className="text-[11px] text-text-secondary dark:text-text-secondary-dark leading-relaxed">
-                              Make.com, Zapier, n8n veya kendi CRM’inizde <strong>Custom Webhook (POST)</strong> oluşturup aldığınız URL’yi yukarıdaki alana yapıştırın. Kardly aşağıdaki JSON gövdesini gönderir:
+                              {tSet.integrations.crmIntroBefore} <strong>{tSet.integrations.crmIntroBold}</strong> {tSet.integrations.crmIntroAfter}
                             </p>
                             {(() => {
                               const samplePayload = JSON.stringify({
                                 event: 'lead.created',
                                 timestamp: '2026-12-06T09:30:00.000Z',
-                                organisation: localSettings.default_organisation || 'Şirket Adı',
-                                cardSlug: 'satis-temsilcisi',
+                                organisation: localSettings.default_organisation || tSet.preview.defaultOrg,
+                                cardSlug: 'sales-rep',
                                 cardOwnerName: 'Adem Bal',
                                 lead: {
                                   id: 42,
                                   visitorName: 'Mehmet Kaya',
-                                  visitorCompany: 'ABC Teknoloji A.Ş.',
-                                  visitorTitle: 'Satın Alma Müdürü',
+                                  visitorCompany: 'ABC Technology Inc.',
+                                  visitorTitle: 'Procurement Manager',
                                   visitorPhone: '+905321112233',
-                                  visitorEmail: 'mehmet@abc.com.tr',
-                                  notes: 'Kurumsal teklif bekliyor',
+                                  visitorEmail: 'mehmet@abc.com',
+                                  notes: 'Requested corporate quote',
                                   kvkkAccepted: true,
                                 },
                               }, null, 2);
@@ -8475,17 +8483,17 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                 <div>
                   <h2 className="text-base font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                    <span>KVKK Aydınlatma Metni &amp; Açık Rıza Onayı</span>
+                    <span>{tSet.integrations.kvkkTitle}</span>
                   </h2>
                   <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
-                    Ziyaretçi iletişim formunda KVKK onay kutusunu zorunlu tutun; onay tarih/IP kaydı Lead Havuzu’nda saklanır.
+                    {tSet.integrations.kvkkSubtitle}
                   </p>
                 </div>
 
                 <div className="p-4 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark">
                   <Toggle
-                    label="Kartvizit iletişim formunda KVKK onay kutusunu zorunlu tut"
-                    description="Açıkken ziyaretçiler onay kutusunu işaretlemeden form gönderemez."
+                    label={tSet.integrations.kvkkToggleLabel}
+                    description={tSet.integrations.kvkkToggleDesc}
                     checked={localSettings.kvkk_enabled !== false}
                     onChange={(checked) => setLocalSettings(prev => ({ ...prev, kvkk_enabled: checked }))}
                   />
@@ -8493,13 +8501,13 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
 
                 <div>
                   <label className="block text-xs font-bold text-text-primary dark:text-text-primary-dark mb-1.5">
-                    Şirkete Özel KVKK Onay Metni
+                    {tSet.integrations.kvkkTextLabel}
                   </label>
                   <textarea
                     rows={3}
                     value={localSettings.kvkk_text || ''}
                     onChange={(e) => setLocalSettings(prev => ({ ...prev, kvkk_text: e.target.value }))}
-                    placeholder="Kişisel verilerimin, 6698 sayılı KVKK kapsamında iletişim ve teklif/bilgilendirme süreçlerinin yürütülmesi amacıyla işlenmesini kabul ediyorum."
+                    placeholder={tSet.integrations.kvkkDefaultText}
                     className="w-full px-4 py-2.5 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-sm"
                   />
                 </div>
@@ -8529,10 +8537,10 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                     <div>
                       <h2 className="text-base font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
                         <Globe className="w-4 h-4 text-action" />
-                        <span>Kurumsal Mini Web Sitesi &amp; Tanıtım Sayfası</span>
+                        <span>{tSet.minisite.title}</span>
                       </h2>
                       <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
-                        Şirketinizi, hizmetlerinizi, şubelerinizi ve tüm ekibinizi tek sayfada sergileyin; kurumsal teklif talepleri doğrudan Lead Havuzu’na düşsün.
+                        {tSet.minisite.subtitle}
                       </p>
                     </div>
                     {localSettings.org_slug && (
@@ -8543,15 +8551,15 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                         className="px-4 py-2 rounded-full bg-gradient-to-r from-[#F43F7A] to-[#7C3AED] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm hover:opacity-90 shrink-0 self-start"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Canlı Sayfayı Gör (/{localSettings.org_slug}/kurum)</span>
+                        <span>{tSet.minisite.viewLiveBtn} (/{localSettings.org_slug}/kurum)</span>
                       </a>
                     )}
                   </div>
 
                   <div className="p-4 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark">
                     <Toggle
-                      label="Kurumsal Mini Siteyi Herkese Açık Yayınla"
-                      description="Açıkken ziyaretçiler şirket logosuna tıklayarak veya /{kurum-slug}/kurum adresinden kurumsal vitrininize ulaşabilir."
+                      label={tSet.minisite.enableLabel}
+                      description={tSet.minisite.enableDesc}
                       checked={localSettings.mini_site_enabled !== false}
                       onChange={(checked) => setLocalSettings(prev => ({ ...prev, mini_site_enabled: checked, enable_team_directory: checked ? true : prev.enable_team_directory }))}
                     />
@@ -8560,25 +8568,25 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark mb-1.5">
-                        Kurumsal Slogan / Alt Başlık
+                        {tSet.minisite.taglineLabel}
                       </label>
                       <input
                         type="text"
                         value={localSettings.mini_site_tagline || ''}
                         onChange={(e) => setLocalSettings(prev => ({ ...prev, mini_site_tagline: e.target.value }))}
-                        placeholder="Örn: 2015'ten beri kurumsal teknoloji ve danışmanlık çözümleri"
+                        placeholder={tSet.minisite.taglinePlaceholder}
                         className="w-full px-4 py-2.5 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-sm"
                       />
                     </div>
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-bold text-text-secondary dark:text-text-secondary-dark mb-1.5">
-                        Hakkımızda / Firma Tanıtım Metni
+                        {tSet.minisite.aboutLabel}
                       </label>
                       <textarea
                         rows={3}
                         value={localSettings.mini_site_about || ''}
                         onChange={(e) => setLocalSettings(prev => ({ ...prev, mini_site_about: e.target.value }))}
-                        placeholder="Müşterilerinize firmanızın uzmanlık alanlarını, vizyonunu ve öne çıkan güçlü yönlerini anlatın..."
+                        placeholder={tSet.minisite.aboutPlaceholder}
                         className="w-full px-4 py-2.5 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-sm"
                       />
                     </div>
@@ -8589,70 +8597,70 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                 <section className="bg-card dark:bg-card-dark rounded-2xl border border-border dark:border-border-dark p-6 shadow-sm space-y-4">
                   <div>
                     <h3 className="text-sm font-extrabold text-text-primary dark:text-text-primary-dark">
-                      Kurumsal İletişim, Katalog &amp; Randevu
+                      {tSet.minisite.contactTitle}
                     </h3>
                     <p className="text-xs text-text-muted mt-0.5">
-                      Mini sitedeki renkli kare hızlı erişim butonlarında kullanılacak resmi iletişim bilgileri.
+                      {tSet.minisite.contactSubtitle}
                     </p>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold mb-1">Kurumsal WhatsApp (905xx...)</label>
+                      <label className="block text-xs font-bold mb-1">{tSet.minisite.whatsappLabel}</label>
                       <input
                         type="text"
                         value={localSettings.mini_site_whatsapp || ''}
                         onChange={(e) => setLocalSettings(prev => ({ ...prev, mini_site_whatsapp: e.target.value }))}
-                        placeholder="+90 532 000 00 00"
+                        placeholder={tSet.minisite.whatsappPlaceholder}
                         className="w-full px-3.5 py-2 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-sm"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold mb-1">Merkez Telefon</label>
+                      <label className="block text-xs font-bold mb-1">{tSet.minisite.phoneLabel}</label>
                       <input
                         type="text"
                         value={localSettings.mini_site_phone || ''}
                         onChange={(e) => setLocalSettings(prev => ({ ...prev, mini_site_phone: e.target.value }))}
-                        placeholder="+90 212 000 00 00"
+                        placeholder={tSet.minisite.phonePlaceholder}
                         className="w-full px-3.5 py-2 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-sm"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold mb-1">Kurumsal E-Posta</label>
+                      <label className="block text-xs font-bold mb-1">{tSet.minisite.emailLabel}</label>
                       <input
                         type="email"
                         value={localSettings.mini_site_email || ''}
                         onChange={(e) => setLocalSettings(prev => ({ ...prev, mini_site_email: e.target.value }))}
-                        placeholder="info@firmam.com"
+                        placeholder={tSet.minisite.emailPlaceholder}
                         className="w-full px-3.5 py-2 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-sm"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold mb-1">Resmi Web Sitesi URL</label>
+                      <label className="block text-xs font-bold mb-1">{tSet.minisite.websiteLabel}</label>
                       <input
                         type="url"
                         value={localSettings.mini_site_website || ''}
                         onChange={(e) => setLocalSettings(prev => ({ ...prev, mini_site_website: e.target.value }))}
-                        placeholder="https://firmam.com"
+                        placeholder={tSet.minisite.websitePlaceholder}
                         className="w-full px-3.5 py-2 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-sm"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold mb-1">PDF Katalog / Tanıtım Dosyası URL</label>
+                      <label className="block text-xs font-bold mb-1">{tSet.minisite.catalogLabel}</label>
                       <input
                         type="url"
                         value={localSettings.mini_site_catalog_url || ''}
                         onChange={(e) => setLocalSettings(prev => ({ ...prev, mini_site_catalog_url: e.target.value }))}
-                        placeholder="https://firmam.com/katalog.pdf"
+                        placeholder={tSet.minisite.catalogPlaceholder}
                         className="w-full px-3.5 py-2 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-sm"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold mb-1">Online Toplantı / Randevu Linki</label>
+                      <label className="block text-xs font-bold mb-1">{tSet.minisite.bookingLabel}</label>
                       <input
                         type="url"
                         value={localSettings.mini_site_booking_url || ''}
                         onChange={(e) => setLocalSettings(prev => ({ ...prev, mini_site_booking_url: e.target.value }))}
-                        placeholder="https://cal.com/firmam"
+                        placeholder={tSet.minisite.bookingPlaceholder}
                         className="w-full px-3.5 py-2 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-sm"
                       />
                     </div>
@@ -8663,8 +8671,8 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                 <section className="bg-card dark:bg-card-dark rounded-2xl border border-border dark:border-border-dark p-6 shadow-sm space-y-4">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <h3 className="text-sm font-extrabold text-text-primary dark:text-text-primary-dark">Öne Çıkan İstatistik &amp; Güven Rozetleri</h3>
-                      <p className="text-xs text-text-muted mt-0.5">Örn: &quot;12 Yıl&quot; · &quot;Sektör Tecrübesi&quot;, &quot;500+&quot; · &quot;Mutlu Müşteri&quot;</p>
+                      <h3 className="text-sm font-extrabold text-text-primary dark:text-text-primary-dark">{tSet.minisite.highlightsTitle}</h3>
+                      <p className="text-xs text-text-muted mt-0.5">{tSet.minisite.highlightsSubtitle}</p>
                     </div>
                     <button
                       type="button"
@@ -8674,7 +8682,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                       }))}
                       className="px-3.5 py-1.5 rounded-full bg-action/10 text-action text-xs font-extrabold inline-flex items-center gap-1"
                     >
-                      <Plus className="w-3.5 h-3.5" /> Rozet Ekle
+                      <Plus className="w-3.5 h-3.5" /> {tSet.minisite.addBadgeBtn}
                     </button>
                   </div>
                   <div className="space-y-2">
@@ -8687,7 +8695,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                             ...prev,
                             mini_site_highlights: prev.mini_site_highlights.map((item, i) => i === idx ? { ...item, value: e.target.value } : item)
                           }))}
-                          placeholder="12+ Yıl"
+                          placeholder={tSet.minisite.highlightValuePlaceholder}
                           className="sm:col-span-4 px-3 py-2 rounded-lg bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs font-bold"
                         />
                         <input
@@ -8697,7 +8705,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                             ...prev,
                             mini_site_highlights: prev.mini_site_highlights.map((item, i) => i === idx ? { ...item, label: e.target.value } : item)
                           }))}
-                          placeholder="Sektör Tecrübesi"
+                          placeholder={tSet.minisite.highlightLabelPlaceholder}
                           className="sm:col-span-7 px-3 py-2 rounded-lg bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs"
                         />
                         <button
@@ -8719,8 +8727,8 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                 <section className="bg-card dark:bg-card-dark rounded-2xl border border-border dark:border-border-dark p-6 shadow-sm space-y-4">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <h3 className="text-sm font-extrabold text-text-primary dark:text-text-primary-dark">Hizmetler &amp; Ürün Vitrini</h3>
-                      <p className="text-xs text-text-muted mt-0.5">Kurum sayfanızda öne çıkan hizmetlerinizi veya ürün gruplarınızı sergileyin.</p>
+                      <h3 className="text-sm font-extrabold text-text-primary dark:text-text-primary-dark">{tSet.minisite.servicesTitle}</h3>
+                      <p className="text-xs text-text-muted mt-0.5">{tSet.minisite.servicesSubtitle}</p>
                     </div>
                     <button
                       type="button"
@@ -8730,14 +8738,14 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                       }))}
                       className="px-3.5 py-1.5 rounded-full bg-action/10 text-action text-xs font-extrabold inline-flex items-center gap-1"
                     >
-                      <Plus className="w-3.5 h-3.5" /> Hizmet / Ürün Ekle
+                      <Plus className="w-3.5 h-3.5" /> {tSet.minisite.addServiceBtn}
                     </button>
                   </div>
                   <div className="space-y-3">
                     {(localSettings.mini_site_services || []).map((svc, idx) => (
                       <div key={svc.id || idx} className="p-4 rounded-xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-extrabold text-action">Hizmet Kartı #{idx + 1}</span>
+                          <span className="text-[11px] font-extrabold text-action">{tSet.minisite.serviceCardPrefix} #{idx + 1}</span>
                           <button
                             type="button"
                             onClick={() => setLocalSettings(prev => ({
@@ -8757,7 +8765,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                               ...prev,
                               mini_site_services: prev.mini_site_services.map((item, i) => i === idx ? { ...item, title: e.target.value } : item)
                             }))}
-                            placeholder="Hizmet / Ürün Adı (Örn: Kurumsal Danışmanlık)"
+                            placeholder={tSet.minisite.serviceTitlePlaceholder}
                             className="px-3 py-2 rounded-lg bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs font-bold"
                           />
                           <input
@@ -8767,7 +8775,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                               ...prev,
                               mini_site_services: prev.mini_site_services.map((item, i) => i === idx ? { ...item, badge: e.target.value } : item)
                             }))}
-                            placeholder="Rozet / Etiket (Örn: Popüler, 7/24)"
+                            placeholder={tSet.minisite.serviceBadgePlaceholder}
                             className="px-3 py-2 rounded-lg bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs"
                           />
                         </div>
@@ -8778,7 +8786,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                             ...prev,
                             mini_site_services: prev.mini_site_services.map((item, i) => i === idx ? { ...item, description: e.target.value } : item)
                           }))}
-                          placeholder="Kısa açıklama..."
+                          placeholder={tSet.minisite.serviceDescPlaceholder}
                           className="w-full px-3 py-2 rounded-lg bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs"
                         />
                         <input
@@ -8788,7 +8796,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                             ...prev,
                             mini_site_services: prev.mini_site_services.map((item, i) => i === idx ? { ...item, url: e.target.value } : item)
                           }))}
-                          placeholder="Detay Linki (Opsiyonel: https://...)"
+                          placeholder={tSet.minisite.serviceUrlPlaceholder}
                           className="w-full px-3 py-2 rounded-lg bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs"
                         />
                       </div>
@@ -8798,7 +8806,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
 
                 {/* Kurumsal Sosyal Medya */}
                 <section className="bg-card dark:bg-card-dark rounded-2xl border border-border dark:border-border-dark p-6 shadow-sm space-y-3">
-                  <h3 className="text-sm font-extrabold text-text-primary dark:text-text-primary-dark">Kurumsal Sosyal Medya Hesapları</h3>
+                  <h3 className="text-sm font-extrabold text-text-primary dark:text-text-primary-dark">{tSet.minisite.socialsTitle}</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {[
                       { key: 'instagram', label: 'Instagram URL' },
@@ -8833,7 +8841,7 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
               <div className="rounded-3xl bg-card/60 dark:bg-card-dark/60 border border-border dark:border-border-dark p-6 flex flex-col items-center space-y-4">
                 <div className="w-full max-w-[350px] flex items-center justify-between px-1">
                   <span className="text-[11px] font-extrabold uppercase tracking-widest text-text-muted dark:text-text-muted-dark">
-                    Canlı Kartvizit Önizleme
+                    {tSet.preview.liveTitle}
                   </span>
                   <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-text-primary dark:text-text-primary-dark">
                     {activePreviewColor.name}
@@ -8849,17 +8857,17 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                         personal: {
                           firstName: 'Lara',
                           lastName: 'Yıldız',
-                          title: 'Senior UI/UX Designer',
-                          company: localSettings.default_organisation || 'Kurum Adı',
-                          location: 'İstanbul, Türkiye',
-                          bio: 'Markalar için akılda kalıcı dijital deneyimler tasarlıyorum.',
+                          title: tSet.preview.role,
+                          company: localSettings.default_organisation || tSet.preview.defaultOrg,
+                          location: tSet.preview.location,
+                          bio: tSet.preview.bio,
                         },
                         contact: { email: 'lara@kardly.site', phone: '+905320000000', website: 'https://kardly.site' },
                         images: { avatar: '/demo/avatar-2.jpg', banner: null },
                         links: localSettings.allow_links_customisation
                           ? [
-                              { id: 1, title: 'Web Sitem', url: 'https://kardly.site', icon: 'globe' },
-                              { id: 2, title: 'Portfolyo', url: 'https://kardly.site', icon: 'link' },
+                              { id: 1, title: tSet.preview.linkWebsite, url: 'https://kardly.site', icon: 'globe' },
+                              { id: 2, title: tSet.preview.linkPortfolio, url: 'https://kardly.site', icon: 'link' },
                             ]
                           : [],
                         privacy: { requireInteraction: false },
@@ -8907,14 +8915,14 @@ function SettingsView({ settings, setSettings, onBack, onSave, onRefreshSettings
                       </div>
                       <div className="px-6 pb-6 -mt-12 relative text-center">
                         <div className="w-24 h-24 mx-auto rounded-full border-avatar border-white dark:border-card-dark shadow-xl overflow-hidden bg-surface dark:bg-surface-dark mb-3">
-                          <img src="/demo/avatar-2.jpg" alt="Önizleme" className="w-full h-full object-cover" />
+                          <img src="/demo/avatar-2.jpg" alt={tSet.preview.previewAlt} className="w-full h-full object-cover" />
                         </div>
                         <h3 className="text-2xl font-extrabold text-text-primary dark:text-text-primary-dark tracking-tight">Lara Yıldız</h3>
-                        <div className="text-sm font-bold mt-1" style={{ color: activePreviewColor.textStyle || '#F43F7A' }}>Senior UI/UX Designer</div>
-                        <div className="text-xs text-text-muted dark:text-text-muted-dark mt-1">{localSettings.default_organisation || 'Kurum Adı'}</div>
+                        <div className="text-sm font-bold mt-1" style={{ color: activePreviewColor.textStyle || '#F43F7A' }}>{tSet.preview.role}</div>
+                        <div className="text-xs text-text-muted dark:text-text-muted-dark mt-1">{localSettings.default_organisation || tSet.preview.defaultOrg}</div>
                         <div className="space-y-2.5 mt-5">
                           <div className="w-full py-3 rounded-2xl font-bold text-sm text-white shadow-lg" style={{ background: activePreviewColor.gradientStyle || '#F43F7A' }}>
-                            Rehbere Ekle
+                            {tSet.preview.addContactBtn}
                           </div>
                         </div>
                       </div>

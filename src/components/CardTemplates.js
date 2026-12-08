@@ -53,17 +53,21 @@ export const CARD_STYLES = [
 ];
 
 export function CardStyleSelector({ selectedStyle = 'wave', onSelect }) {
+  const { lang } = useLang();
+  const tStyles = TRANSLATIONS[lang]?.cardStyles || TRANSLATIONS.tr.cardStyles;
+
   return (
     <div className="space-y-3">
       <div>
-        <h3 className="text-sm font-bold text-text-primary dark:text-text-primary-dark">Kartvizit Şablonu</h3>
+        <h3 className="text-sm font-bold text-text-primary dark:text-text-primary-dark">{tStyles.title}</h3>
         <p className="text-xs text-text-muted dark:text-text-muted-dark mt-0.5">
-          6 farklı profesyonel yerleşim arasından dilediğinizi seçin — sağdaki önizleme anında güncellenir.
+          {tStyles.subtitle}
         </p>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {CARD_STYLES.map((style) => {
           const active = (selectedStyle || 'wave') === style.id;
+          const localized = tStyles.items?.[style.id] || style;
           return (
             <button
               key={style.id}
@@ -80,7 +84,7 @@ export function CardStyleSelector({ selectedStyle = 'wave', onSelect }) {
                 style={{ background: style.previewBg }}
               >
                 <span className="px-2 py-0.5 rounded-full bg-black/30 backdrop-blur text-white text-[10px] font-bold">
-                  {style.badge}
+                  {localized.badge}
                 </span>
                 {active && (
                   <span className="w-5 h-5 rounded-full bg-white text-action flex items-center justify-center shadow">
@@ -93,8 +97,8 @@ export function CardStyleSelector({ selectedStyle = 'wave', onSelect }) {
                   </svg>
                 )}
               </div>
-              <div className="font-extrabold text-sm text-text-primary dark:text-text-primary-dark">{style.name}</div>
-              <p className="text-[11px] text-text-muted dark:text-text-muted-dark mt-0.5 leading-snug">{style.desc}</p>
+              <div className="font-extrabold text-sm text-text-primary dark:text-text-primary-dark">{localized.name}</div>
+              <p className="text-[11px] text-text-muted dark:text-text-muted-dark mt-0.5 leading-snug">{localized.desc}</p>
             </button>
           );
         })}
@@ -210,11 +214,11 @@ export function RichCardLayout({
       <button onClick={toggleDarkMode} className="bg-black/35 hover:bg-black/55 backdrop-blur-md p-2 rounded-full text-white transition-all ring-1 ring-white/20">
         {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
       </button>
-      <button onClick={() => setShowQR(true)} className="bg-black/35 hover:bg-black/55 backdrop-blur-md p-2 rounded-full text-white transition-all ring-1 ring-white/20" title="QR Kodu">
+      <button onClick={() => setShowQR(true)} className="bg-black/35 hover:bg-black/55 backdrop-blur-md p-2 rounded-full text-white transition-all ring-1 ring-white/20" title={tPub.qrCode}>
         <Share2 className="w-4 h-4" />
       </button>
       {shouldShowInstallButton && (
-        <button onClick={onInstallClick} className="bg-black/35 hover:bg-black/55 backdrop-blur-md p-2 rounded-full text-white transition-all ring-1 ring-white/20" title="Telefona Ekle">
+        <button onClick={onInstallClick} className="bg-black/35 hover:bg-black/55 backdrop-blur-md p-2 rounded-full text-white transition-all ring-1 ring-white/20" title={lang === 'de' ? 'Zum Startbildschirm hinzufügen' : lang === 'en' ? 'Add to Phone' : 'Telefona Ekle'}>
           <Download className="w-4 h-4" />
         </button>
       )}
@@ -239,11 +243,11 @@ export function RichCardLayout({
               <button onClick={toggleDarkMode} className="p-2 rounded-full bg-surface dark:bg-white/10 text-text-primary dark:text-white">
                 {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
-              <button onClick={() => setShowQR(true)} className="p-2 rounded-full bg-surface dark:bg-white/10 text-text-primary dark:text-white" title="QR Kodu">
+              <button onClick={() => setShowQR(true)} className="p-2 rounded-full bg-surface dark:bg-white/10 text-text-primary dark:text-white" title={tPub.qrCode}>
                 <QrCode className="w-4 h-4" />
               </button>
               {shouldShowInstallButton && (
-                <button onClick={onInstallClick} className="p-2 rounded-full bg-surface dark:bg-white/10 text-text-primary dark:text-white" title="Kartviziti Uygulama (PWA/APK) Olarak Yükle" aria-label="Kartviziti Telefona Yükle">
+                <button onClick={onInstallClick} className="p-2 rounded-full bg-surface dark:bg-white/10 text-text-primary dark:text-white" title={lang === 'de' ? 'Als App (PWA/APK) installieren' : lang === 'en' ? 'Install as App (PWA/APK)' : 'Kartviziti Uygulama (PWA/APK) Olarak Yükle'} aria-label={lang === 'de' ? 'Auf Telefon installieren' : lang === 'en' ? 'Install on Phone' : 'Kartviziti Telefona Yükle'}>
                   <Download className="w-4 h-4" />
                 </button>
               )}

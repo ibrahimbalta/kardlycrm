@@ -83,8 +83,29 @@ export const DEFAULT_PLANS = [
   },
 ];
 
-export function formatTry(amount) {
+export function formatTry(amount, lang = 'tr') {
   const num = Number(amount || 0);
-  if (num === 0) return 'Ücretsiz';
-  return `₺${num.toLocaleString('tr-TR')}`;
+  if (num === 0) {
+    if (lang === 'en') return 'Free';
+    if (lang === 'de') return 'Kostenlos';
+    return 'Ücretsiz';
+  }
+  const locale = lang === 'en' ? 'en-US' : lang === 'de' ? 'de-DE' : 'tr-TR';
+  return `₺${num.toLocaleString(locale)}`;
+}
+
+export function localizePlan(plan, lang = 'tr') {
+  if (!plan) return null;
+  const fallback = DEFAULT_PLANS.find((p) => p.plan_key === plan.plan_key) || {};
+  const suffix = lang === 'en' ? 'en' : lang === 'de' ? 'de' : 'tr';
+  return {
+    name: plan[`name_${suffix}`] || fallback[`name_${suffix}`] || plan.name_tr || fallback.name_tr || plan.plan_key,
+    badge: plan[`badge_${suffix}`] || fallback[`badge_${suffix}`] || plan.badge_tr || fallback.badge_tr || '',
+    description: plan[`description_${suffix}`] || fallback[`description_${suffix}`] || plan.description_tr || fallback.description_tr || '',
+    features: (Array.isArray(plan[`features_${suffix}`]) && plan[`features_${suffix}`].length > 0)
+      ? plan[`features_${suffix}`]
+      : (Array.isArray(fallback[`features_${suffix}`]) && fallback[`features_${suffix}`].length > 0)
+      ? fallback[`features_${suffix}`]
+      : (Array.isArray(plan.features_tr) ? plan.features_tr : (fallback.features_tr || [])),
+  };
 }
