@@ -1514,11 +1514,51 @@ export function AdminEnterpriseHub({
   if (activeSection === 'leads') {
     const PIPELINE_STAGES = [
       { id: '', label: 'Tümü' },
-      { id: 'new', label: 'Yeni', badgeClass: 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300' },
-      { id: 'contacted', label: 'Arandı', badgeClass: 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300' },
-      { id: 'quoted', label: 'Teklif Verildi', badgeClass: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' },
-      { id: 'won', label: 'Kazanıldı', badgeClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' },
-      { id: 'archived', label: 'Arşiv', badgeClass: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' },
+      {
+        id: 'new',
+        label: 'Yeni',
+        dotClass: 'bg-rose-500',
+        badgeClass: 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-200',
+        activePillClass: 'bg-rose-600 text-white border-rose-600 shadow-sm',
+        cardClass: 'bg-gradient-to-br from-rose-50/90 via-card to-card dark:from-rose-950/35 dark:via-card-dark dark:to-card-dark border border-rose-200/90 dark:border-rose-500/35 border-l-4 border-l-rose-500',
+        selectClass: 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/50 dark:text-rose-200 dark:border-rose-500/40',
+      },
+      {
+        id: 'contacted',
+        label: 'Arandı',
+        dotClass: 'bg-sky-500',
+        badgeClass: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-200',
+        activePillClass: 'bg-sky-600 text-white border-sky-600 shadow-sm',
+        cardClass: 'bg-gradient-to-br from-sky-50/90 via-card to-card dark:from-sky-950/35 dark:via-card-dark dark:to-card-dark border border-sky-200/90 dark:border-sky-500/35 border-l-4 border-l-sky-500',
+        selectClass: 'bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/50 dark:text-sky-200 dark:border-sky-500/40',
+      },
+      {
+        id: 'quoted',
+        label: 'Teklif Verildi',
+        dotClass: 'bg-amber-500',
+        badgeClass: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200',
+        activePillClass: 'bg-amber-500 text-white border-amber-500 shadow-sm',
+        cardClass: 'bg-gradient-to-br from-amber-50/90 via-card to-card dark:from-amber-950/35 dark:via-card-dark dark:to-card-dark border border-amber-200/90 dark:border-amber-500/35 border-l-4 border-l-amber-500',
+        selectClass: 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-500/40',
+      },
+      {
+        id: 'won',
+        label: 'Kazanıldı',
+        dotClass: 'bg-emerald-500',
+        badgeClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200',
+        activePillClass: 'bg-emerald-600 text-white border-emerald-600 shadow-sm',
+        cardClass: 'bg-gradient-to-br from-emerald-50/90 via-card to-card dark:from-emerald-950/35 dark:via-card-dark dark:to-card-dark border border-emerald-200/90 dark:border-emerald-500/35 border-l-4 border-l-emerald-500',
+        selectClass: 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-200 dark:border-emerald-500/40',
+      },
+      {
+        id: 'archived',
+        label: 'Arşiv',
+        dotClass: 'bg-slate-400',
+        badgeClass: 'bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+        activePillClass: 'bg-slate-600 text-white border-slate-600 shadow-sm',
+        cardClass: 'bg-slate-50/80 dark:bg-slate-900/40 border border-slate-200/80 dark:border-slate-700/60 border-l-4 border-l-slate-400 opacity-80 hover:opacity-100',
+        selectClass: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-600',
+      },
     ];
     const getStageMeta = (st) => PIPELINE_STAGES.find((s) => s.id === st) || PIPELINE_STAGES[1];
 
@@ -1570,13 +1610,16 @@ export function AdminEnterpriseHub({
                 key={st.id || 'all'}
                 type="button"
                 onClick={() => setLeadStatusFilter(st.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border transition-all ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border inline-flex items-center gap-1.5 transition-all ${
                   active
-                    ? 'bg-action text-white border-action shadow-sm'
+                    ? (st.activePillClass || 'bg-action text-white border-action shadow-sm')
                     : 'bg-card dark:bg-card-dark border-border dark:border-border-dark text-text-secondary hover:border-action/50'
                 }`}
               >
-                {st.label}
+                {st.dotClass && (
+                  <span className={`w-2 h-2 rounded-full ${active ? 'bg-white' : st.dotClass}`} />
+                )}
+                <span>{st.label}</span>
               </button>
             );
           })}
@@ -1613,7 +1656,7 @@ export function AdminEnterpriseHub({
               return (
               <div
                 key={lead.id}
-                className="rounded-3xl p-5 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm flex flex-col justify-between gap-3.5"
+                className={`rounded-3xl p-5 shadow-sm transition-all flex flex-col justify-between gap-3.5 ${stageMeta.cardClass || 'bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08]'}`}
               >
                 <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
@@ -1757,13 +1800,13 @@ export function AdminEnterpriseHub({
                     <select
                       value={lead.status}
                       onChange={(e) => handleLeadStatus(lead.id, e.target.value)}
-                      className="px-2.5 py-1 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-[11px] font-bold"
+                      className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition-colors ${stageMeta.selectClass || 'bg-surface dark:bg-surface-dark border-border dark:border-border-dark'}`}
                     >
-                      <option value="new">Yeni</option>
-                      <option value="contacted">Arandı / Görüşüldü</option>
-                      <option value="quoted">Teklif Verildi</option>
-                      <option value="won">Kazanıldı</option>
-                      <option value="archived">Arşiv</option>
+                      <option value="new" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Yeni</option>
+                      <option value="contacted" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Arandı / Görüşüldü</option>
+                      <option value="quoted" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Teklif Verildi</option>
+                      <option value="won" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Kazanıldı</option>
+                      <option value="archived" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Arşiv</option>
                     </select>
                     {isOwner && (
                       <button
