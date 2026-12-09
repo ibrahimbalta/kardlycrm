@@ -173,7 +173,7 @@ const copyTextToClipboard = async (text) => {
 
 // Build a vCard string for QR code encoding (simplified for reliable scanning)
 // When scanned, this will add the contact directly to the phone
-const buildQrPayload = (shortCode, data) => {
+const buildQrPayload = (qrUrlOrShortCode, data) => {
   const { personal = {}, contact = {} } = data || {};
 
   const safe = (v, maxLen = 120) => sanitizeText(v || '').substring(0, maxLen);
@@ -185,10 +185,11 @@ const buildQrPayload = (shortCode, data) => {
   const email = safe(contact.email || '', 120);
   const phone = safe(contact.phone || '', 50);
 
-  // Use short code for QR URL (always use short code for simpler QR)
-  const cardUrl = typeof window !== 'undefined' && shortCode
-    ? `${window.location.origin}/${shortCode}`
-    : '';
+  // Use readable corporate/card URL when available, falling back to shortCode
+  const rawRef = String(qrUrlOrShortCode || '').trim();
+  const cardUrl = rawRef.startsWith('http')
+    ? rawRef
+    : (typeof window !== 'undefined' && rawRef ? `${window.location.origin}/${rawRef}` : '');
 
   // Build vCard 3.0 format (minimal for QR scanning reliability)
   let vcard = 'BEGIN:VCARD\nVERSION:3.0\n';
@@ -4012,15 +4013,22 @@ function CardDisplay({ data, settings, darkMode, toggleDarkMode, showAlert, isPu
 
     setQrError(null);
 
-    // Get short code from data (if available) or extract from URL
+    // Get short code and readable URL for QR generation
     const pathParts = typeof window !== 'undefined' ? window.location.pathname.substring(1).split('/').filter(p => p) : [];
     const isShortCodeRoute = pathParts.length === 1 && /^[a-zA-Z0-9]{7}$/.test(pathParts[0]);
     const shortCode = data._shortCode || (isShortCodeRoute ? pathParts[0] : null);
+    const qrOrgSlug = data._orgSlug || data._orgBrand?.orgSlug || settings?.org_slug || (pathParts.length >= 2 ? pathParts[0] : '');
+    const qrCardSlug = data._slug || publicSlug || (pathParts.length >= 2 ? pathParts[1] : (!isShortCodeRoute && pathParts[0] ? pathParts[0] : ''));
+    const customDomainHost = String(data._orgBrand?.customDomain || settings?.custom_domain || '').toLowerCase();
+    const isCustomHost = Boolean(typeof window !== 'undefined' && customDomainHost && window.location.hostname.toLowerCase() === customDomainHost);
+    const qrReadableUrl = (typeof window !== 'undefined' && qrCardSlug)
+      ? (isCustomHost ? `${window.location.origin}/${qrCardSlug}` : (qrOrgSlug ? `${window.location.origin}/${qrOrgSlug}/${qrCardSlug}` : `${window.location.origin}/${qrCardSlug}`))
+      : '';
     
-    // For QR generation, always use short code if available, otherwise fallback to slug
-    const qrIdentifier = shortCode || (pathParts.length > 0 ? pathParts[pathParts.length - 1] : '');
+    // Prefer shortCode for server lookup (always unique even across orgs); server returns readable QR URL
+    const qrIdentifier = shortCode || qrCardSlug || (pathParts.length > 0 ? pathParts[pathParts.length - 1] : '');
     
-    const payload = buildQrPayload(shortCode, { personal, contact, social, images, theme });
+    const payload = buildQrPayload(qrReadableUrl || shortCode, { personal, contact, social, images, theme });
     // Always cache latest rich payload for offline use
     saveQrPayloadToStorage(payload);
 
@@ -4088,7 +4096,7 @@ function CardDisplay({ data, settings, darkMode, toggleDarkMode, showAlert, isPu
           setQrError('Unable to load full-details QR right now. Your last saved details are still available offline.');
         });
     }
-  }, [showQR, qrMode, qrSimpleDataUrl, qrRichDataUrl, personal, contact, social, images, theme, data]);
+  }, [showQR, qrMode, qrSimpleDataUrl, qrRichDataUrl, personal, contact, social, images, theme, data, publicSlug, settings?.org_slug, settings?.custom_domain]);
 
   const generateVCard = () => {
     trackCardEvent('vcard');
@@ -4129,10 +4137,12 @@ END:VCARD`;
   const isShortCodeRoute = pathParts.length === 1 && /^[a-zA-Z0-9]{7}$/.test(pathParts[0]);
   const shortCode = data._shortCode || (isShortCodeRoute ? pathParts[0] : null);
   const shortUrl = shortCode && typeof window !== 'undefined' ? `${window.location.origin}/${shortCode}` : '';
-  const qrOrgSlug = data._orgSlug || data._orgBrand?.orgSlug || (pathParts.length >= 2 ? pathParts[0] : '');
+  const qrOrgSlug = data._orgSlug || data._orgBrand?.orgSlug || settings?.org_slug || (pathParts.length >= 2 ? pathParts[0] : '');
   const qrCardSlug = data._slug || publicSlug || (pathParts.length >= 2 ? pathParts[1] : (!isShortCodeRoute && pathParts[0] ? pathParts[0] : ''));
+  const customDomainHost = String(data._orgBrand?.customDomain || settings?.custom_domain || '').toLowerCase();
+  const isCustomHost = Boolean(typeof window !== 'undefined' && customDomainHost && window.location.hostname.toLowerCase() === customDomainHost);
   const prettyCardUrl = (typeof window !== 'undefined' && qrCardSlug)
-    ? (qrOrgSlug ? `${window.location.origin}/${qrOrgSlug}/${qrCardSlug}` : `${window.location.origin}/${qrCardSlug}`)
+    ? (isCustomHost ? `${window.location.origin}/${qrCardSlug}` : (qrOrgSlug ? `${window.location.origin}/${qrOrgSlug}/${qrCardSlug}` : `${window.location.origin}/${qrCardSlug}`))
     : '';
   const cardName = `${personal.firstName || ''} ${personal.lastName || ''}`.trim();
   const company = personal.company || '';
@@ -4341,6 +4351,7 @@ END:VCARD`;
         <RichCardLayout
           styleId={cardStyleId}
           data={data}
+          publicSlug={publicSlug}
           settings={settings}
           cardAccent={cardAccent}
           cardGradient={cardGradient}

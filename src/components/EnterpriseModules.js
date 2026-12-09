@@ -2543,6 +2543,7 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [search, setSearch] = useState('');
+  const [projectQuery, setProjectQuery] = useState('');
   const [branchFilter, setBranchFilter] = useState('all');
   const [aboutExpanded, setAboutExpanded] = useState(false);
   const [selectedService, setSelectedService] = useState(null);
@@ -2714,176 +2715,405 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
     4: 'grid-cols-4',
   }[dockItems.length] || 'grid-cols-3';
 
+  const getMemberHref = (m) => (
+    isCustomDomain
+      ? `/${m.slug}`
+      : (m.shortCode ? `/${m.shortCode}` : `/${directory.orgSlug}/${m.slug}`)
+  );
+
+  const mLinks = (directory.mandatoryLinks || []).filter((l) => l && l.url);
+  const pq = projectQuery.trim().toLowerCase();
+  const filteredLinks = mLinks.filter((l) => !pq || `${l.title || ''} ${l.url}`.toLowerCase().includes(pq));
+  const svcList = Array.isArray(mini.services) ? mini.services : [];
+  const heroSummary = rawAbout
+    ? (rawAbout.length > 125 ? `${rawAbout.slice(0, 125).replace(/\s+\S*$/, '')}...` : rawAbout)
+    : tPub.heroDefaultDesc;
+  const scrollToSection = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  const navLinks = [
+    { id: 'mini-top', label: tPub.navHome, active: true },
+    { id: 'mini-about', label: tPub.navAbout },
+    { id: 'mini-team', label: tPub.navTeam },
+    ...(mLinks.length > 0 ? [{ id: 'mini-links', label: tPub.navProjects }] : []),
+    ...(svcList.length > 0 ? [{ id: 'mini-services', label: tPub.navServices }] : []),
+    { id: 'mini-contact', label: tPub.navContact },
+  ];
+
+  const SOCIAL_GRID_CLASS = {
+    1: 'grid-cols-1 max-w-[96px]',
+    2: 'grid-cols-2 max-w-[190px]',
+    3: 'grid-cols-3 max-w-[270px]',
+    4: 'grid-cols-4 max-w-[340px]',
+    5: 'grid-cols-5 max-w-sm',
+    6: 'grid-cols-3 sm:grid-cols-6 max-w-md',
+  }[socialTiles.length] || 'grid-cols-4 sm:grid-cols-5 max-w-sm';
+
   return (
-    <div className="min-h-screen bg-main dark:bg-main-dark bg-main-texture pb-24 sm:pb-14">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-5 sm:space-y-6">
-        {/* Top Corporate Hero Card */}
-        <section className="rounded-3xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-xl overflow-hidden">
-          <div className="relative h-36 sm:h-52 w-full overflow-hidden">
-            {directory.defaultCoverUrl ? (
-              <img src={directory.defaultCoverUrl} alt={directory.orgName} className="w-full h-full object-cover" />
-            ) : (
-              <div className="w-full h-full" style={{ background: primaryGrad }} />
-            )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/20" />
-            <div className="absolute top-3.5 sm:top-4 inset-x-3.5 sm:inset-x-4 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => onNavigate('/')}
-                className="px-3 py-1.5 rounded-full bg-black/40 backdrop-blur-md text-white text-[11px] font-bold ring-1 ring-white/20 hover:bg-black/55 transition-colors"
-              >
-                {isCustomDomain ? directory.orgName : 'Kardly.site'}
-              </button>
-              <div className="flex items-center gap-1.5">
-                <div className="inline-flex items-center rounded-full bg-black/40 backdrop-blur-md p-0.5 ring-1 ring-white/20">
-                  {['tr', 'en', 'de'].map((code) => (
-                    <button
-                      key={code}
-                      type="button"
-                      onClick={() => setLang(code)}
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase transition-colors ${
-                        lang === code ? 'bg-white text-slate-900 shadow-sm' : 'text-white/80 hover:text-white'
-                      }`}
-                    >
-                      {code}
-                    </button>
-                  ))}
+    <div id="mini-top" className="min-h-screen bg-main dark:bg-main-dark bg-main-texture pb-24 sm:pb-12">
+      {/* Top Sticky Frosted Navbar */}
+      <header className="sticky top-0 z-40 bg-white/85 dark:bg-[#0D1128]/85 backdrop-blur-xl border-b border-border/70 dark:border-white/10">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => scrollToSection('mini-top')}
+            className="flex items-center gap-2.5 min-w-0 text-left group"
+          >
+            <div className="w-9 h-9 rounded-xl bg-white dark:bg-surface-dark border border-border/70 dark:border-white/10 p-1 shadow-sm flex items-center justify-center shrink-0 overflow-hidden">
+              {directory.companyLogoUrl ? (
+                <img src={directory.companyLogoUrl} alt={directory.orgName} className="w-full h-full object-contain" />
+              ) : (
+                <span className="w-full h-full rounded-lg flex items-center justify-center text-white font-black text-sm" style={{ background: primaryGrad }}>
+                  {(directory.orgName || 'K').charAt(0).toUpperCase()}
+                </span>
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="font-black text-sm sm:text-base text-text-primary dark:text-white leading-tight truncate">
+                {directory.orgName}
+              </div>
+              {mini.tagline && (
+                <div className="text-[10px] font-semibold text-text-muted dark:text-text-muted-dark truncate max-w-[130px] sm:max-w-[190px]">
+                  {mini.tagline}
                 </div>
+              )}
+            </div>
+          </button>
+
+          <nav aria-label="Primary Navigation" className="hidden lg:flex items-center gap-1 shrink-0">
+            {navLinks.map((nav) => (
+              <button
+                key={nav.id}
+                type="button"
+                onClick={() => scrollToSection(nav.id)}
+                className={
+                  nav.active
+                    ? 'px-3.5 py-1.5 rounded-full text-xs font-extrabold text-white shadow-sm inline-flex items-center gap-1.5 whitespace-nowrap shrink-0'
+                    : 'px-3 py-1.5 rounded-full text-xs font-bold text-text-secondary dark:text-text-secondary-dark hover:text-action hover:bg-surface/80 dark:hover:bg-white/5 transition-colors whitespace-nowrap shrink-0'
+                }
+                style={nav.active ? { background: primaryGrad } : undefined}
+              >
+                {nav.label}
+              </button>
+            ))}
+          </nav>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {socialTiles.slice(0, 3).map((s) => (
+              <a
+                key={s.key}
+                href={s.url}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={s.label}
+                className="hidden md:flex w-8 h-8 rounded-full bg-surface dark:bg-surface-dark border border-border/80 dark:border-white/10 items-center justify-center text-text-secondary hover:text-action hover:border-action/50 transition-colors"
+              >
+                {s.svgPath ? <SvgBrandIcon path={s.svgPath} className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
+              </a>
+            ))}
+            <div className="inline-flex items-center rounded-full bg-surface dark:bg-surface-dark p-0.5 border border-border/80 dark:border-white/10">
+              {['tr', 'en', 'de'].map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLang(code)}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase transition-colors ${
+                    lang === code ? 'bg-action text-white shadow-sm' : 'text-text-muted hover:text-text-primary dark:hover:text-white'
+                  }`}
+                >
+                  {code}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowQrModal(true)}
+              title={tPub.orgQrBtn}
+              aria-label={tPub.orgQrBtn}
+              className="w-8 h-8 rounded-full bg-surface dark:bg-surface-dark border border-border/80 dark:border-white/10 flex items-center justify-center text-text-primary dark:text-white hover:border-action transition-colors"
+            >
+              <QrCode className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowLeadModal(true)}
+              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-white text-xs font-extrabold shadow-md hover:opacity-95 active:scale-[0.98] transition-all"
+              style={{ background: primaryGrad }}
+            >
+              <Mail className="w-3.5 h-3.5" />
+              <span>{tPub.contactUsBtn}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-5 sm:space-y-6">
+        {/* 1. Modern Full-Bleed Hero Showcase Banner */}
+        <section className="relative rounded-3xl overflow-hidden shadow-xl ring-1 ring-black/[0.06] dark:ring-white/[0.08] bg-gradient-to-br from-white via-rose-50/70 to-violet-100/70 dark:from-[#121836] dark:via-[#1B173D] dark:to-[#24163D]">
+          {directory.defaultCoverUrl ? (
+            <>
+              <img src={directory.defaultCoverUrl} alt={directory.orgName} className="absolute inset-0 w-full h-full object-cover" />
+              <div className="absolute inset-0 bg-gradient-to-r from-white/95 via-white/85 to-white/30 dark:from-[#0C1024]/95 dark:via-[#0C1024]/85 dark:to-[#0C1024]/35" />
+            </>
+          ) : (
+            <div className="pointer-events-none absolute inset-0 overflow-hidden">
+              <div className="absolute -right-12 -top-12 w-72 h-72 rounded-full opacity-25 blur-3xl" style={{ background: primaryGrad }} />
+              <div className="absolute right-24 -bottom-16 w-64 h-64 rounded-full bg-violet-500/20 blur-3xl" />
+            </div>
+          )}
+
+          <div className="relative z-10 p-5 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div className="lg:col-span-7 space-y-3.5 sm:space-y-4">
+              <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-text-primary dark:text-white leading-[1.08]">
+                {directory.orgName}
+              </h1>
+              {mini.tagline && (
+                <p
+                  className="text-lg sm:text-2xl font-extrabold leading-snug bg-clip-text text-transparent"
+                  style={{ backgroundImage: primaryGrad }}
+                >
+                  {mini.tagline}
+                </p>
+              )}
+              <p className="text-xs sm:text-sm text-text-secondary dark:text-slate-300 leading-relaxed max-w-xl">
+                {heroSummary}
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 <button
                   type="button"
-                  onClick={() => setShowQrModal(true)}
-                  className="px-3 py-1.5 rounded-full bg-black/40 backdrop-blur-md text-white text-[11px] font-bold ring-1 ring-white/20 inline-flex items-center gap-1.5 hover:bg-black/55 transition-colors"
+                  onClick={() => (mLinks.length > 0 ? scrollToSection('mini-links') : setShowLeadModal(true))}
+                  className="px-5 py-2.5 sm:py-3 rounded-full text-white font-extrabold text-xs sm:text-sm inline-flex items-center gap-2 shadow-lg hover:opacity-95 active:scale-[0.98] transition-all"
+                  style={{ background: primaryGrad }}
                 >
-                  <QrCode className="w-3.5 h-3.5" />
-                  <span>{tPub.orgQrBtn}</span>
+                  <Rocket className="w-4 h-4" />
+                  <span>{mLinks.length > 0 ? tPub.exploreProjects : tPub.quoteFormBtn}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('mini-team')}
+                  className="px-4 sm:px-5 py-2.5 sm:py-3 rounded-full bg-white/90 dark:bg-white/10 backdrop-blur-md border border-border dark:border-white/20 text-text-primary dark:text-white font-extrabold text-xs sm:text-sm inline-flex items-center gap-2 hover:border-action transition-colors"
+                >
+                  <Users className="w-4 h-4 text-action" />
+                  <span>{tPub.meetTeamBtn}</span>
                 </button>
               </div>
             </div>
-          </div>
 
-          <div className="px-4 sm:px-8 pt-4 pb-6 sm:pb-7 relative z-10 space-y-4 sm:space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div className="flex items-end gap-3.5 sm:gap-4">
-                <div className="-mt-12 sm:-mt-14 w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-card dark:bg-card-dark p-1.5 sm:p-2 shadow-xl ring-4 ring-card dark:ring-card-dark shrink-0 flex items-center justify-center overflow-hidden">
+            {!directory.defaultCoverUrl && (
+              <div className="hidden lg:flex lg:col-span-5 justify-end">
+                <div className="w-full max-w-sm rounded-3xl bg-white/80 dark:bg-white/[0.08] backdrop-blur-xl border border-white/80 dark:border-white/15 p-5 shadow-xl space-y-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold">
+                      <ShieldCheck className="w-3.5 h-3.5" /> {tPub.corporateShowcase}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowQrModal(true)}
+                      className="text-[11px] font-extrabold text-action inline-flex items-center gap-1 hover:underline"
+                    >
+                      <QrCode className="w-3.5 h-3.5" /> {tPub.orgQrBtn}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-2xl bg-surface/80 dark:bg-black/20 p-3">
+                      <div className="text-xl font-black text-text-primary dark:text-white">{directory.members.length}</div>
+                      <div className="text-[10px] font-bold text-text-muted">{tPub.teamRepsCount}</div>
+                    </div>
+                    <div className="rounded-2xl bg-surface/80 dark:bg-black/20 p-3">
+                      <div className="text-xl font-black text-text-primary dark:text-white">
+                        {svcList.length > 0 ? svcList.length : (directory.branches?.length || 1)}
+                      </div>
+                      <div className="text-[10px] font-bold text-text-muted">
+                        {svcList.length > 0 ? tPub.navServices : tPub.branchesCount}
+                      </div>
+                    </div>
+                  </div>
+                  {(mini.highlights || []).length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {mini.highlights.slice(0, 3).map((hl, i) => (
+                        <span key={i} className="px-2.5 py-1 rounded-full bg-action/10 text-action text-[11px] font-extrabold">
+                          {hl.value} {hl.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* 2. Corporate Identity & Featured Team Strip (2-Column Mockup Card) */}
+        <section id="mini-about" className="scroll-mt-20 rounded-3xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm p-5 sm:p-7">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div className="lg:col-span-6 space-y-3.5">
+              <div className="flex items-start gap-4">
+                <div className="w-16 h-16 sm:w-24 sm:h-24 rounded-full bg-white dark:bg-surface-dark p-1.5 sm:p-2 shadow-md ring-2 ring-surface dark:ring-white/10 shrink-0 flex items-center justify-center overflow-hidden">
                   {directory.companyLogoUrl ? (
                     <img src={directory.companyLogoUrl} alt={directory.orgName} className="w-full h-full object-contain" />
                   ) : (
-                    <div
-                      className="w-full h-full rounded-2xl flex items-center justify-center text-white font-black text-2xl sm:text-3xl"
-                      style={{ background: primaryGrad }}
-                    >
+                    <div className="w-full h-full rounded-full flex items-center justify-center text-white font-black text-xl sm:text-3xl" style={{ background: primaryGrad }}>
                       {(directory.orgName || 'K').charAt(0).toUpperCase()}
                     </div>
                   )}
                 </div>
-                <div className="pt-0.5 pb-0.5 min-w-0">
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 text-[10px] font-extrabold mb-1">
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 text-[10px] font-extrabold">
                     <ShieldCheck className="w-3 h-3" /> {tPub.corporateShowcase}
                   </div>
-                  <h1 className="text-xl sm:text-3xl font-black text-text-primary dark:text-text-primary-dark tracking-tight leading-tight">
-                    {directory.orgName}
-                  </h1>
-                  {mini.tagline && (
-                    <p className="text-xs sm:text-sm font-semibold text-text-secondary dark:text-text-secondary-dark mt-0.5">
-                      {mini.tagline}
-                    </p>
+                  <h2 className="text-lg sm:text-xl font-black text-text-primary dark:text-text-primary-dark leading-snug">
+                    {directory.orgName}{mini.tagline ? ` — ${mini.tagline}` : ''}
+                  </h2>
+                  {rawAbout && (
+                    <div className="space-y-2.5">
+                      <p className="text-xs sm:text-sm text-text-secondary dark:text-text-secondary-dark leading-relaxed">
+                        {displayedAbout}
+                      </p>
+                      {needsAboutToggle && (
+                        <button
+                          type="button"
+                          onClick={() => setAboutExpanded((prev) => !prev)}
+                          aria-expanded={aboutExpanded}
+                          className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50/75 dark:bg-rose-500/10 text-action text-xs font-extrabold hover:bg-rose-100/80 transition-colors"
+                        >
+                          <span>{aboutExpanded ? tPub.aboutShowLess : tPub.aboutReadMore}</span>
+                          {aboutExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ArrowRight className="w-3.5 h-3.5" />}
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setShowLeadModal(true)}
-                className="w-full sm:w-auto px-5 py-3 rounded-2xl text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-lg hover:opacity-95 active:scale-[0.98] transition-all shrink-0"
-                style={{ background: primaryGrad }}
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>{tPub.quoteFormBtn}</span>
-              </button>
+              {/* Symmetrical Highlights & Stats Row */}
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-1">
+                {statPills.map((st, idx) => {
+                  const oddLast = statPills.length % 2 === 1 && idx === statPills.length - 1;
+                  const cls = `${oddLast ? 'col-span-2 sm:col-span-1 ' : ''}px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold text-center leading-tight transition-colors ${
+                    st.isAction
+                      ? 'bg-action/10 text-action'
+                      : 'bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-text-primary dark:text-text-primary-dark'
+                  } ${st.onClick ? 'cursor-pointer hover:border-action/50' : ''}`;
+                  return st.onClick ? (
+                    <button key={idx} type="button" onClick={st.onClick} className={cls}>
+                      {st.label}
+                    </button>
+                  ) : (
+                    <span key={idx} className={cls}>
+                      {st.label}
+                    </span>
+                  );
+                })}
+              </div>
             </div>
 
-            {rawAbout && (
-              needsAboutToggle ? (
+            {/* Right: Quote CTA + Circular Team Strip */}
+            <div className="lg:col-span-6 lg:border-l lg:border-border/70 lg:dark:border-white/10 lg:pl-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => setAboutExpanded((prev) => !prev)}
-                  aria-expanded={aboutExpanded}
-                  className="w-full text-left text-xs sm:text-sm text-text-secondary dark:text-text-secondary-dark leading-relaxed bg-surface/75 dark:bg-surface-dark/70 hover:bg-surface dark:hover:bg-surface-dark p-3.5 sm:p-4 rounded-2xl border border-border dark:border-border-dark transition-colors group"
+                  onClick={() => scrollToSection('mini-team')}
+                  className="text-xs font-extrabold uppercase tracking-wider text-text-muted hover:text-action inline-flex items-center gap-1"
                 >
-                  <span className="block">{displayedAbout}</span>
-                  <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-extrabold text-action group-hover:underline">
-                    <span>{aboutExpanded ? tPub.aboutShowLess : tPub.aboutReadMore}</span>
-                    {aboutExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                  </span>
+                  <Users className="w-3.5 h-3.5 text-action" />
+                  <span>{tPub.ourTeam} ({directory.members.length})</span>
                 </button>
-              ) : (
-                <p className="text-xs sm:text-sm text-text-secondary dark:text-text-secondary-dark leading-relaxed bg-surface/75 dark:bg-surface-dark/70 p-3.5 sm:p-4 rounded-2xl border border-border dark:border-border-dark">
-                  {rawAbout}
-                </p>
-              )
-            )}
+                <button
+                  type="button"
+                  onClick={() => setShowLeadModal(true)}
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-full text-white font-extrabold text-xs inline-flex items-center justify-center gap-2 shadow-md hover:opacity-95 active:scale-[0.98] transition-all"
+                  style={{ background: primaryGrad }}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{tPub.quoteFormBtn}</span>
+                </button>
+              </div>
 
-            {/* Symmetrical Highlights & Stats Row */}
-            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
-              {statPills.map((st, idx) => {
-                const oddLast = statPills.length % 2 === 1 && idx === statPills.length - 1;
-                const cls = `${oddLast ? 'col-span-2 sm:col-span-1 ' : ''}px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold text-center leading-tight transition-colors ${
-                  st.isAction
-                    ? 'bg-action/10 text-action'
-                    : 'bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-text-primary dark:text-text-primary-dark'
-                } ${st.onClick ? 'cursor-pointer hover:border-action/50' : ''}`;
-                return st.onClick ? (
-                  <button key={idx} type="button" onClick={st.onClick} className={cls}>
-                    {st.label}
-                  </button>
-                ) : (
-                  <span key={idx} className={cls}>
-                    {st.label}
-                  </span>
-                );
-              })}
-            </div>
-
-            {/* Symmetrical Mobile-First Quick Actions Grid */}
-            <div className={`grid ${QUICK_GRID_CLASS} gap-2.5 pt-0.5`}>
-              {quickActions.map((act, idx) => {
-                const IconComp = act.icon;
-                const spanFiveCls = quickActions.length === 5
-                  ? (idx < 3 ? 'col-span-2 sm:col-span-1' : 'col-span-3 sm:col-span-1')
-                  : '';
-                const tileCls = `${spanFiveCls} py-3 px-2 rounded-2xl bg-gradient-to-br ${act.grad} text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 active:scale-[0.97] transition-all`;
-                const inner = (
-                  <>
-                    <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                      <IconComp className="w-4 h-4" />
-                    </span>
-                    <span className="leading-tight text-center truncate w-full px-1">{act.label}</span>
-                  </>
-                );
-                return act.href ? (
-                  <a
-                    key={act.id}
-                    href={act.href}
-                    target={act.external ? '_blank' : undefined}
-                    rel={act.external ? 'noreferrer' : undefined}
-                    className={tileCls}
-                  >
-                    {inner}
-                  </a>
-                ) : (
-                  <button key={act.id} type="button" onClick={act.onClick} className={tileCls}>
-                    {inner}
-                  </button>
-                );
-              })}
+              {directory.members.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {directory.members.slice(0, 4).map((m) => (
+                    <a
+                      key={m.slug}
+                      href={getMemberHref(m)}
+                      className="group rounded-2xl p-2.5 bg-surface/65 dark:bg-surface-dark/65 border border-border/60 dark:border-white/10 hover:border-action/50 hover:shadow-sm transition-all text-center space-y-1.5"
+                    >
+                      <div className="w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full bg-white dark:bg-card-dark overflow-hidden ring-2 ring-white dark:ring-white/15 shadow-sm">
+                        {m.avatar ? (
+                          <img src={m.avatar} alt={m.name} className="w-full h-full object-cover" />
+                        ) : (
+                          <User className="w-full h-full p-3 text-text-muted" />
+                        )}
+                      </div>
+                      <div className="text-xs font-extrabold text-text-primary dark:text-white truncate group-hover:text-action">
+                        {m.name}
+                      </div>
+                      {m.title && (
+                        <div className="text-[10px] font-semibold text-text-muted truncate">
+                          {m.title}
+                        </div>
+                      )}
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </section>
 
-        {/* Corporate Local Stores & Marketplaces */}
+        {/* 3. Hızlı Erişim (Quick Access Horizontal Action Bar) */}
+        <section id="mini-contact" className="scroll-mt-20 rounded-3xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] p-4 sm:p-6 shadow-sm space-y-3.5">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <h2 className="text-base sm:text-lg font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
+              <Zap className="w-4 h-4 text-action shrink-0" />
+              <span>{tPub.quickAccessTitle}</span>
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowLeadModal(true)}
+              className="text-xs font-bold text-text-muted hover:text-action inline-flex items-center gap-1"
+            >
+              <span>{tPub.allToolsLink}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className={`grid ${QUICK_GRID_CLASS} gap-2.5`}>
+            {quickActions.map((act, idx) => {
+              const IconComp = act.icon;
+              const spanFiveCls = quickActions.length === 5
+                ? (idx < 3 ? 'col-span-2 sm:col-span-1' : 'col-span-3 sm:col-span-1')
+                : '';
+              const tileCls = `${spanFiveCls} py-3 px-2 sm:px-3 rounded-2xl bg-gradient-to-br ${act.grad} text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 active:scale-[0.97] transition-all`;
+              const inner = (
+                <>
+                  <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                    <IconComp className="w-4 h-4" />
+                  </span>
+                  <span className="leading-tight text-center truncate w-full px-1">{act.label}</span>
+                </>
+              );
+              return act.href ? (
+                <a
+                  key={act.id}
+                  href={act.href}
+                  target={act.external ? '_blank' : undefined}
+                  rel={act.external ? 'noreferrer' : undefined}
+                  className={tileCls}
+                >
+                  {inner}
+                </a>
+              ) : (
+                <button key={act.id} type="button" onClick={act.onClick} className={tileCls}>
+                  {inner}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 4. Corporate Local Stores & Marketplaces */}
         {LOCAL_PLATFORMS.some((p) => mini.localPlatforms?.[p.key]) && (
-          <section className="bg-card dark:bg-card-dark rounded-3xl border border-border dark:border-border-dark p-5 sm:p-6 shadow-sm space-y-3">
-            <h2 className="text-base font-extrabold text-text-primary dark:text-text-primary-dark px-1 flex items-center gap-2">
+          <section className="bg-card dark:bg-card-dark rounded-3xl ring-1 ring-black/[0.06] dark:ring-white/[0.08] p-4 sm:p-6 shadow-sm space-y-3">
+            <h2 className="text-base sm:text-lg font-extrabold text-text-primary dark:text-text-primary-dark px-1 flex items-center gap-2">
               <Store className="w-4 h-4 text-action" />
               <span>{tPub.officialStores}</span>
             </h2>
@@ -2908,8 +3138,8 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
           </section>
         )}
 
-        {/* Services & Showcase Section (Compact Colorful Mini Button-Links) */}
-        {Array.isArray(mini.services) && mini.services.length > 0 && (() => {
+        {/* 5. Hizmetlerimiz & Çözümler (Clean Light Mockup Cards + Compact Mobile Tiles) */}
+        {svcList.length > 0 && (() => {
           const SERVICE_LINK_GRADS = [
             'from-rose-500 to-pink-600',
             'from-violet-600 to-indigo-600',
@@ -2918,60 +3148,63 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
             'from-sky-500 to-blue-600',
             'from-fuchsia-600 to-purple-700',
           ];
-          const svcList = mini.services;
-          const desktopGridClass = svcList.length === 1
-            ? 'sm:grid-cols-1'
-            : (svcList.length === 2 || svcList.length === 4)
-              ? 'sm:grid-cols-2'
-              : 'sm:grid-cols-3';
+          const desktopGridClass = {
+            1: 'sm:grid-cols-1',
+            2: 'sm:grid-cols-2',
+            3: 'sm:grid-cols-3',
+            4: 'sm:grid-cols-2 lg:grid-cols-4',
+            5: 'sm:grid-cols-3 lg:grid-cols-5',
+          }[svcList.length] || 'sm:grid-cols-3';
+
           return (
-            <section id="mini-services" className="rounded-3xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] p-4 sm:p-5 shadow-sm space-y-3">
-              <h2 className="text-base sm:text-lg font-extrabold text-text-primary dark:text-text-primary-dark px-1 flex items-center gap-2">
-                <Zap className="w-4 h-4 text-action shrink-0" />
-                <span>{tPub.ourServices}</span>
-              </h2>
-              <div className={`grid grid-cols-2 ${desktopGridClass} gap-2.5`}>
+            <section id="mini-services" className="scroll-mt-20 rounded-3xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] p-4 sm:p-6 shadow-sm space-y-3.5">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <h2 className="text-base sm:text-lg font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-action shrink-0" />
+                  <span>{tPub.ourServices}</span>
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowLeadModal(true)}
+                  className="text-xs font-bold text-text-muted hover:text-action inline-flex items-center gap-1"
+                >
+                  <span>{tPub.allServicesLink}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className={`grid grid-cols-2 ${desktopGridClass} gap-2.5 sm:gap-3`}>
                 {svcList.map((svc, idx) => {
                   const grad = SERVICE_LINK_GRADS[idx % SERVICE_LINK_GRADS.length];
                   const isOddMobileLast = svcList.length % 2 === 1 && idx === svcList.length - 1;
-                  const isDesktopFifthOdd = svcList.length === 5 && idx === 4;
-                  const spanCls = isOddMobileLast
-                    ? (isDesktopFifthOdd ? 'col-span-2 sm:col-span-2' : 'col-span-2 sm:col-span-1')
-                    : '';
+                  const spanCls = isOddMobileLast ? 'col-span-2 sm:col-span-1' : '';
                   const isDirectExternal = !svc.description && Boolean(svc.url);
-                  const btnCls = `${spanCls} min-h-[64px] p-3 rounded-2xl bg-gradient-to-br ${grad} text-white shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-[0.97] transition-all flex flex-col justify-between gap-2 text-left`;
+                  const tileCls = `${spanCls} group rounded-2xl p-3 sm:p-4 bg-surface/75 dark:bg-surface-dark/75 border border-border/80 dark:border-white/10 hover:border-action/50 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition-all flex flex-col items-center text-center justify-between gap-2`;
                   const content = (
                     <>
-                      <div className="flex items-center justify-between gap-1.5 w-full">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="w-6 h-6 rounded-lg bg-white/20 backdrop-blur-sm flex items-center justify-center shrink-0">
-                            {isDirectExternal ? <ExternalLink className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
+                      <div className="flex flex-col items-center gap-1.5 w-full">
+                        <span className={`w-10 h-10 rounded-xl bg-gradient-to-br ${grad} text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform`}>
+                          {isDirectExternal ? <ExternalLink className="w-4 h-4" /> : <Zap className="w-4 h-4" />}
+                        </span>
+                        {svc.badge && (
+                          <span className="px-2 py-0.5 rounded-full bg-action/10 text-action text-[9px] font-extrabold uppercase tracking-wide whitespace-nowrap">
+                            {svc.badge}
                           </span>
-                          {svc.badge && (
-                            <span className="px-2 py-0.5 rounded-full bg-black/20 text-[9px] font-extrabold uppercase tracking-wide whitespace-nowrap">
-                              {svc.badge}
-                            </span>
-                          )}
-                        </div>
-                        {isDirectExternal ? (
-                          <ExternalLink className="w-3.5 h-3.5 opacity-85 shrink-0" />
-                        ) : (
-                          <ArrowRight className="w-3.5 h-3.5 opacity-85 shrink-0" />
                         )}
                       </div>
-                      <span className="block font-extrabold text-xs sm:text-[13px] leading-snug w-full">
-                        {svc.title}
-                      </span>
+                      <div className="space-y-1 w-full">
+                        <span className="block font-extrabold text-xs sm:text-[13px] text-text-primary dark:text-white leading-snug group-hover:text-action transition-colors">
+                          {svc.title}
+                        </span>
+                        {svc.description && (
+                          <span className="hidden sm:block text-[11px] text-text-muted dark:text-text-muted-dark line-clamp-2 leading-relaxed">
+                            {svc.description}
+                          </span>
+                        )}
+                      </div>
                     </>
                   );
                   return isDirectExternal ? (
-                    <a
-                      key={svc.id || idx}
-                      href={svc.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={btnCls}
-                    >
+                    <a key={svc.id || idx} href={svc.url} target="_blank" rel="noreferrer" className={tileCls}>
                       {content}
                     </a>
                   ) : (
@@ -2979,7 +3212,7 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
                       key={svc.id || idx}
                       type="button"
                       onClick={() => (svc.description ? setSelectedService({ ...svc, grad }) : setShowLeadModal(true))}
-                      className={btnCls}
+                      className={tileCls}
                     >
                       {content}
                     </button>
@@ -2990,30 +3223,134 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
           );
         })()}
 
-        {/* Team Members Directory Section */}
-        <section id="mini-team" className="space-y-4 scroll-mt-4">
+        {/* 6. Projects & Featured Card Mockup Showcase */}
+        {mLinks.length > 0 && (() => {
+          const leadMember = directory.members?.[0] || null;
+          const visibleLinks = filteredLinks;
+          const rightGridCols = leadMember
+            ? (visibleLinks.length <= 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-2 xl:grid-cols-3')
+            : (visibleLinks.length === 1 ? 'sm:grid-cols-1' : (visibleLinks.length === 2 || visibleLinks.length === 4) ? 'sm:grid-cols-2' : 'sm:grid-cols-3');
+
+          return (
+            <section id="mini-links" className="scroll-mt-20 rounded-3xl p-4 sm:p-6 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
+                <h2 className="text-base sm:text-lg font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
+                  <Rocket className="w-4 h-4 text-action shrink-0" />
+                  <span>{tPub.projectsAndLinks}</span>
+                </h2>
+                <div className="relative sm:w-64">
+                  <Search className="w-3.5 h-3.5 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="search"
+                    value={projectQuery}
+                    onChange={(e) => setProjectQuery(e.target.value)}
+                    placeholder={tPub.searchProjectPlaceholder}
+                    className="w-full pl-9 pr-3.5 py-2 rounded-full bg-surface/80 dark:bg-surface-dark border border-border/80 dark:border-white/10 text-xs font-medium"
+                  />
+                </div>
+              </div>
+
+              <div className={leadMember ? 'grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch' : ''}>
+                {leadMember && (
+                  <div className="lg:col-span-4 rounded-2xl p-4 bg-surface/65 dark:bg-surface-dark/70 border border-border/80 dark:border-white/10 flex flex-col justify-between gap-3">
+                    <a href={getMemberHref(leadMember)} className="flex items-center gap-3.5 min-w-0 group">
+                      <div className="w-16 h-16 rounded-full bg-white dark:bg-card-dark overflow-hidden ring-2 ring-white dark:ring-white/15 shadow-sm shrink-0">
+                        {leadMember.avatar ? (
+                          <img src={leadMember.avatar} alt={leadMember.name} className="w-full h-full object-cover" />
+                        ) : (
+                          <User className="w-full h-full p-4 text-text-muted" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-black text-base text-text-primary dark:text-white truncate group-hover:text-action transition-colors">
+                          {leadMember.name}
+                        </div>
+                        {leadMember.title && (
+                          <div className="text-xs font-bold text-action truncate">{leadMember.title}</div>
+                        )}
+                        {leadMember.location && (
+                          <div className="text-[11px] text-text-muted truncate mt-0.5">{leadMember.location}</div>
+                        )}
+                      </div>
+                    </a>
+                    <a
+                      href={getMemberHref(leadMember)}
+                      className="w-full py-2.5 px-3 rounded-xl bg-rose-50 dark:bg-action/15 text-action border border-rose-200/70 dark:border-action/30 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:bg-action hover:text-white transition-colors"
+                    >
+                      <span>{tPub.openCardBtn}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                )}
+
+                <div className={leadMember ? `lg:col-span-8 grid grid-cols-2 ${rightGridCols} gap-2.5` : `grid grid-cols-2 ${rightGridCols} gap-2.5`}>
+                  {visibleLinks.map((lnk, idx) => {
+                    const visual = resolveSmartLinkVisual(lnk.url, lnk.title, idx);
+                    let host = '';
+                    try {
+                      host = new URL(lnk.url).hostname.replace(/^www\./, '');
+                    } catch {}
+                    const isOddMobileLast = visibleLinks.length % 2 === 1 && idx === visibleLinks.length - 1;
+                    const spanCls = isOddMobileLast ? 'col-span-2 sm:col-span-1' : '';
+                    return (
+                      <a
+                        key={lnk.id || idx}
+                        href={lnk.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={`${spanCls} group p-3 rounded-2xl bg-surface/65 dark:bg-surface-dark/70 border border-border/80 dark:border-white/10 hover:border-action/50 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition-all flex flex-col justify-between gap-2 text-left`}
+                      >
+                        <div className="flex items-center justify-between gap-2 w-full">
+                          <span className={`w-8 h-8 rounded-xl bg-gradient-to-br ${visual.grad} text-white flex items-center justify-center shadow-sm shrink-0 group-hover:scale-105 transition-transform`}>
+                            {visual.renderIcon('w-4 h-4')}
+                          </span>
+                          <ArrowUpRight className="w-3.5 h-3.5 text-text-muted/70 group-hover:text-action shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                        </div>
+                        <div className="min-w-0 w-full">
+                          <span className="block font-extrabold text-xs sm:text-[13px] text-text-primary dark:text-text-primary-dark leading-snug group-hover:text-action transition-colors">
+                            {lnk.title || host || lnk.url}
+                          </span>
+                          {host && (
+                            <span className="block text-[10px] font-semibold text-text-muted dark:text-text-muted-dark truncate mt-0.5">
+                              {host}
+                            </span>
+                          )}
+                        </div>
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          );
+        })()}
+
+        {/* 7. Team Members Directory Section */}
+        <section id="mini-team" className="scroll-mt-20 rounded-3xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] p-4 sm:p-6 shadow-sm space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
-            <div>
-              <h2 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark">
-                {tPub.ourTeam} ({filteredMembers.length})
-              </h2>
+            <h2 className="text-base sm:text-lg font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
+              <Users className="w-4 h-4 text-action shrink-0" />
+              <span>{tPub.ourTeam} ({filteredMembers.length})</span>
+            </h2>
+            <div className="relative sm:w-64">
+              <Search className="w-3.5 h-3.5 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={tPub.searchTeamPlaceholder}
+                className="w-full pl-9 pr-4 py-2 rounded-full bg-surface/80 dark:bg-surface-dark border border-border/80 dark:border-white/10 text-xs sm:text-sm"
+              />
             </div>
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={tPub.searchTeamPlaceholder}
-              className="px-4 py-2.5 rounded-full bg-card dark:bg-card-dark border border-border dark:border-border-dark text-sm sm:w-64"
-            />
           </div>
 
           {directory.branches?.length > 0 && (
-            <div className="flex flex-wrap gap-2 px-1">
+            <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-1 px-1">
               <button
                 type="button"
                 onClick={() => setBranchFilter('all')}
-                className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                  branchFilter === 'all' ? 'bg-action text-white' : 'bg-card dark:bg-card-dark text-text-secondary dark:text-text-secondary-dark'
+                className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors shrink-0 ${
+                  branchFilter === 'all' ? 'bg-action text-white shadow-sm' : 'bg-surface dark:bg-surface-dark text-text-secondary dark:text-text-secondary-dark'
                 }`}
               >
                 {tPub.allBranches} ({directory.members.length})
@@ -3023,10 +3360,10 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
                   key={b.id}
                   type="button"
                   onClick={() => setBranchFilter(b.id)}
-                  className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                  className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors shrink-0 ${
                     String(branchFilter) === String(b.id)
-                      ? 'bg-action text-white'
-                      : 'bg-card dark:bg-card-dark text-text-secondary dark:text-text-secondary-dark'
+                      ? 'bg-action text-white shadow-sm'
+                      : 'bg-surface dark:bg-surface-dark text-text-secondary dark:text-text-secondary-dark'
                   }`}
                 >
                   {b.name}
@@ -3035,19 +3372,17 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {filteredMembers.map((m) => {
-              const href = isCustomDomain
-                ? `/${m.slug}`
-                : (m.shortCode ? `/${m.shortCode}` : `/${directory.orgSlug}/${m.slug}`);
+              const href = getMemberHref(m);
               const mWa = String(m.phone || '').replace(/\D/g, '');
               return (
                 <div
                   key={m.slug}
-                  className="group rounded-3xl p-5 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm hover:shadow-lg transition-all flex flex-col justify-between gap-3"
+                  className="group rounded-2xl p-4 bg-surface/65 dark:bg-surface-dark/70 border border-border/80 dark:border-white/10 hover:border-action/40 hover:shadow-md transition-all flex flex-col justify-between gap-3"
                 >
                   <a href={href} className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-14 h-14 rounded-2xl bg-surface dark:bg-surface-dark overflow-hidden shrink-0">
+                    <div className="w-14 h-14 rounded-full bg-white dark:bg-card-dark overflow-hidden ring-2 ring-white dark:ring-white/10 shadow-sm shrink-0">
                       {m.avatar ? (
                         <img src={m.avatar} alt={m.name} className="w-full h-full object-cover" />
                       ) : (
@@ -3066,7 +3401,7 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
                   <div className="flex items-center gap-2 pt-2 border-t border-border/60 dark:border-border-dark">
                     <a
                       href={href}
-                      className="flex-1 py-2 px-3 rounded-xl bg-action/10 text-action text-xs font-extrabold inline-flex items-center justify-center gap-1 hover:bg-action hover:text-white transition-colors"
+                      className="flex-1 py-2 px-3 rounded-xl bg-rose-50 dark:bg-action/15 text-action text-xs font-extrabold inline-flex items-center justify-center gap-1 hover:bg-action hover:text-white transition-colors"
                     >
                       <span>{tPub.openCardBtn}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -3074,7 +3409,7 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
                     {m.phone && (
                       <a
                         href={`tel:${m.phone}`}
-                        title="Ara"
+                        title={tPub.call}
                         className="p-2 rounded-xl bg-blue-500 text-white hover:opacity-90"
                       >
                         <Phone className="w-4 h-4" />
@@ -3085,7 +3420,7 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
                         href={`https://wa.me/${mWa}`}
                         target="_blank"
                         rel="noreferrer"
-                        title="WhatsApp"
+                        title={tPub.whatsapp}
                         className="p-2 rounded-xl bg-emerald-500 text-white hover:opacity-90"
                       >
                         <MessageCircle className="w-4 h-4" />
@@ -3098,13 +3433,14 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
           </div>
         </section>
 
-        {/* Branches & Map Section */}
+        {/* 8. Branches & Map Section */}
         {directory.branches?.length > 0 && (
-          <section className="space-y-3">
-            <h2 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark px-1">
-              {tPub.branchesTitle}
+          <section className="rounded-3xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] p-4 sm:p-6 shadow-sm space-y-3.5">
+            <h2 className="text-base sm:text-lg font-extrabold text-text-primary dark:text-text-primary-dark px-1 flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-action shrink-0" />
+              <span>{tPub.branchesTitle}</span>
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {directory.branches.map((b) => {
                 const mapHref =
                   b.google_maps_url ||
@@ -3116,7 +3452,7 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
                 return (
                   <div
                     key={b.id}
-                    className="rounded-3xl p-5 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm space-y-2.5"
+                    className="rounded-2xl p-4 bg-surface/65 dark:bg-surface-dark/70 border border-border/80 dark:border-white/10 space-y-2"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2 font-extrabold text-sm text-text-primary dark:text-text-primary-dark">
@@ -3128,7 +3464,7 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
                           href={mapHref}
                           target="_blank"
                           rel="noreferrer"
-                          className="px-3 py-1 rounded-full bg-surface dark:bg-surface-dark text-[11px] font-bold text-action border border-border dark:border-border-dark inline-flex items-center gap-1 shrink-0"
+                          className="px-3 py-1 rounded-full bg-white dark:bg-card-dark text-[11px] font-bold text-action border border-border dark:border-border-dark inline-flex items-center gap-1 shrink-0 hover:border-action transition-colors"
                         >
                           <span>{tPub.directionsBtn}</span>
                           <ExternalLink className="w-3 h-3" />
@@ -3148,113 +3484,59 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
           </section>
         )}
 
-        {/* Projects / Mandatory Corporate Links & Social Dock */}
-        {(socialTiles.length > 0 || (directory.mandatoryLinks || []).length > 0) && (() => {
-          const mLinks = (directory.mandatoryLinks || []).filter((l) => l && l.url);
-          const linkDesktopGrid = mLinks.length === 1
-            ? 'sm:grid-cols-1'
-            : (mLinks.length === 2 || mLinks.length === 4)
-              ? 'sm:grid-cols-2'
-              : 'sm:grid-cols-3';
-          const SOCIAL_GRID_CLASS = {
-            1: 'grid-cols-1 max-w-[96px]',
-            2: 'grid-cols-2 max-w-[190px]',
-            3: 'grid-cols-3 max-w-[270px]',
-            4: 'grid-cols-4 max-w-[340px]',
-            5: 'grid-cols-5 max-w-sm',
-            6: 'grid-cols-3 sm:grid-cols-6 max-w-md',
-          }[socialTiles.length] || 'grid-cols-4 sm:grid-cols-5 max-w-sm';
+        {/* 9. Social Channels Section (Standalone Mockup Card) */}
+        {socialTiles.length > 0 && (
+          <section id="mini-socials" className="rounded-3xl p-4 sm:p-6 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm space-y-4">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <h2 className="text-base sm:text-lg font-extrabold text-text-primary dark:text-text-primary-dark flex items-center gap-2">
+                <Share2 className="w-4 h-4 text-action shrink-0" />
+                <span>{tPub.socialChannels}</span>
+              </h2>
+              <span className="text-xs font-bold text-text-muted inline-flex items-center gap-1">
+                <span>{tPub.allChannelsLink}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </div>
+            <div className={`grid ${SOCIAL_GRID_CLASS} gap-2.5 mx-auto`}>
+              {socialTiles.map((s) => (
+                <a
+                  key={s.key}
+                  href={s.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={s.label}
+                  className="flex flex-col items-center gap-1.5 group py-1"
+                >
+                  <span className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-br ${s.grad} text-white flex items-center justify-center shadow-md group-hover:-translate-y-0.5 group-active:scale-95 transition-all`}>
+                    {s.svgPath ? <SvgBrandIcon path={s.svgPath} className="w-5 h-5" /> : <Globe className="w-5 h-5" />}
+                  </span>
+                  <span className="text-[10px] font-bold text-text-muted dark:text-text-muted-dark group-hover:text-text-primary dark:group-hover:text-white transition-colors">
+                    {s.label}
+                  </span>
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
 
-          return (
-            <section id="mini-links" className="rounded-3xl p-4 sm:p-6 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm space-y-5">
-              {mLinks.length > 0 && (
-                <div className="space-y-3">
-                  <h2 className="text-base sm:text-lg font-extrabold text-text-primary dark:text-text-primary-dark px-1 flex items-center gap-2">
-                    <Rocket className="w-4 h-4 text-action shrink-0" />
-                    <span>{tPub.projectsAndLinks}</span>
-                  </h2>
-                  <div className={`grid grid-cols-2 ${linkDesktopGrid} gap-2.5`}>
-                    {mLinks.map((lnk, idx) => {
-                      const visual = resolveSmartLinkVisual(lnk.url, lnk.title, idx);
-                      let host = '';
-                      try {
-                        host = new URL(lnk.url).hostname.replace(/^www\./, '');
-                      } catch {}
-                      const isOddMobileLast = mLinks.length % 2 === 1 && idx === mLinks.length - 1;
-                      const isDesktopFifthOdd = mLinks.length === 5 && idx === 4;
-                      const spanCls = isOddMobileLast
-                        ? (isDesktopFifthOdd ? 'col-span-2 sm:col-span-2' : 'col-span-2 sm:col-span-1')
-                        : '';
-                      return (
-                        <a
-                          key={lnk.id || idx}
-                          href={lnk.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className={`${spanCls} group p-3 rounded-2xl bg-surface/80 dark:bg-surface-dark/80 border border-border/80 dark:border-white/10 hover:border-action/50 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition-all flex flex-col justify-between gap-2.5 text-left`}
-                        >
-                          <div className="flex items-center justify-between gap-2 w-full">
-                            <span className={`w-8 h-8 rounded-xl bg-gradient-to-br ${visual.grad} text-white flex items-center justify-center shadow-sm shrink-0 group-hover:scale-105 transition-transform`}>
-                              {visual.renderIcon('w-4 h-4')}
-                            </span>
-                            <ArrowUpRight className="w-3.5 h-3.5 text-text-muted/70 group-hover:text-action shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                          </div>
-                          <div className="min-w-0 w-full">
-                            <span className="block font-extrabold text-xs sm:text-[13px] text-text-primary dark:text-text-primary-dark leading-snug group-hover:text-action transition-colors">
-                              {lnk.title || host || lnk.url}
-                            </span>
-                            {host && (
-                              <span className="block text-[10px] font-semibold text-text-muted dark:text-text-muted-dark truncate mt-0.5">
-                                {host}
-                              </span>
-                            )}
-                          </div>
-                        </a>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {socialTiles.length > 0 && (
-                <div className={mLinks.length > 0 ? 'pt-4 border-t border-border/60 dark:border-border-dark space-y-3 text-center' : 'space-y-3 text-center'}>
-                  <div className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-text-muted dark:text-text-muted-dark">
-                    {tPub.socialChannels}
-                  </div>
-                  <div className={`grid ${SOCIAL_GRID_CLASS} gap-2.5 mx-auto`}>
-                    {socialTiles.map((s) => (
-                      <a
-                        key={s.key}
-                        href={s.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={s.label}
-                        className="flex flex-col items-center gap-1.5 group py-1"
-                      >
-                        <span className={`w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br ${s.grad} text-white flex items-center justify-center shadow-md group-hover:-translate-y-0.5 group-active:scale-95 transition-all`}>
-                          {s.svgPath ? <SvgBrandIcon path={s.svgPath} className="w-5 h-5" /> : <Globe className="w-5 h-5" />}
-                        </span>
-                        <span className="text-[10px] font-bold text-text-muted dark:text-text-muted-dark group-hover:text-text-primary dark:group-hover:text-white transition-colors">
-                          {s.label}
-                        </span>
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </section>
-          );
-        })()}
-
-        <footer className="text-center pt-2">
+        {/* 10. Sleek Corporate Footer */}
+        <footer className="rounded-2xl bg-card/80 dark:bg-card-dark/80 border border-border/70 dark:border-white/10 px-4 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-text-muted">
+          <div className="font-semibold text-center sm:text-left">
+            © {new Date().getFullYear()} {directory.orgName}. {tPub.allRightsReserved}
+          </div>
           <a
             href="/"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-card dark:bg-card-dark border border-border dark:border-border-dark text-xs font-bold text-text-muted hover:text-action"
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-[11px] font-bold text-text-muted hover:text-action transition-colors"
           >
-            <img src="/graphics/Kardly_Logo.svg" alt="Kardly.site" className="h-4 w-auto dark:hidden" />
-            <img src="/graphics/Kardly_Logo_DarkBg.svg" alt="Kardly.site" className="h-4 w-auto hidden dark:block" />
+            <img src="/graphics/Kardly_Logo.svg" alt="Kardly.site" className="h-3.5 w-auto dark:hidden" />
+            <img src="/graphics/Kardly_Logo_DarkBg.svg" alt="Kardly.site" className="h-3.5 w-auto hidden dark:block" />
             <span>{tPub.infraFooter}</span>
           </a>
+          {mini.tagline && (
+            <div className="hidden md:block font-semibold truncate max-w-[240px]">
+              {mini.tagline}
+            </div>
+          )}
         </footer>
       </div>
 

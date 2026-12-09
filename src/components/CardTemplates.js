@@ -113,6 +113,7 @@ export function CardStyleSelector({ selectedStyle = 'wave', onSelect }) {
 export function RichCardLayout({
   styleId,
   data,
+  publicSlug = '',
   settings,
   cardAccent,
   cardGradient,
@@ -176,9 +177,19 @@ export function RichCardLayout({
   const requireInteraction = privacy.requireInteraction ?? true;
   const isRevealed = !requireInteraction || contactRevealed;
 
+  const cardSlug = data?._slug || publicSlug || '';
+  const customDomainHost = String(data?._orgBrand?.customDomain || settings?.custom_domain || '').toLowerCase();
+  const isCustomHost = Boolean(
+    typeof window !== 'undefined' &&
+    customDomainHost &&
+    window.location.hostname.toLowerCase() === customDomainHost
+  );
+  const readablePath = cardSlug
+    ? (isCustomHost ? `/${cardSlug}` : (cardOrgSlug ? `/${cardOrgSlug}/${cardSlug}` : `/${cardSlug}`))
+    : (data._shortCode ? `/${data._shortCode}` : '');
   const cardUrl = typeof window !== 'undefined'
-    ? (data._shortCode ? `${window.location.origin}/${data._shortCode}?src=qr` : `${window.location.href}${window.location.href.includes('?') ? '&' : '?'}src=qr`)
-    : 'https://kardly.site?src=qr';
+    ? `${window.location.origin}${readablePath}?src=qr`
+    : `https://kardly.site${readablePath}?src=qr`;
 
   useEffect(() => {
     if (styleId !== 'wave' && styleId !== 'bento') return;

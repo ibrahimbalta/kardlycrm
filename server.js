@@ -5357,60 +5357,75 @@ app.get('/api/admin/logs', requireAuth, requireSuperAdmin, apiLimiter, (req, res
 });
 
 // QR Code Generation Endpoint
-// GET: accepts slug or short code, generates QR with short code URL
+/**
+ * Resolves the human-readable public URL for a card QR scan (?src=qr),
+ * falling back to its short code only when slug metadata is unavailable.
+ */
+async function resolveReadableCardQrUrl(req, identifier) {
+  const origin = getRequestOrigin(req);
+  const rawId = String(identifier || '').trim();
+  const isShortCode = /^[a-zA-Z0-9]{7}$/.test(rawId);
+  const row = isShortCode
+    ? await dbGet(
+        `SELECT c.slug, c.short_code, o.slug as org_slug, u.organisation_id
+         FROM cards c
+         JOIN users u ON c.user_id = u.id
+         LEFT JOIN organisations o ON u.organisation_id = o.id
+         WHERE c.short_code = ?
+         LIMIT 1`,
+        [rawId]
+      )
+    : await dbGet(
+        `SELECT c.slug, c.short_code, o.slug as org_slug, u.organisation_id
+         FROM cards c
+         JOIN users u ON c.user_id = u.id
+         LEFT JOIN organisations o ON u.organisation_id = o.id
+         WHERE LOWER(c.slug) = ?
+         LIMIT 1`,
+        [rawId.toLowerCase()]
+      );
+
+  if (!row) return null;
+
+  const customOrg = await resolveOrgByHost(req);
+  if (row.slug) {
+    if (customOrg && customOrg.id === row.organisation_id) {
+      return `${origin}/${row.slug}?src=qr`;
+    }
+    if (row.org_slug) {
+      return `${origin}/${row.org_slug}/${row.slug}?src=qr`;
+    }
+    return `${origin}/${row.slug}?src=qr`;
+  }
+  if (row.short_code) {
+    return `${origin}/${row.short_code}?src=qr`;
+  }
+  return null;
+}
+
+// GET: accepts slug or short code, generates QR with readable corporate/card URL
 app.get('/api/qr/:identifier', publicReadLimiter, [
   param('identifier').trim().matches(/^[a-zA-Z0-9-]+$/).withMessage('Invalid identifier')
 ], handleValidationErrors, async (req, res, next) => {
   try {
-    const identifier = req.params.identifier;
-    const baseUrl = req.protocol + '://' + req.get('host');
-    
-    // Check if it's a short code (exactly 7 alphanumeric chars) or slug
-    const isShortCode = /^[a-zA-Z0-9]{7}$/.test(identifier);
-    
-    let cardUrl;
-    if (isShortCode) {
-      // Append ?src=qr so QR scans are tracked distinctly from normal link opens
-      cardUrl = `${baseUrl}/${identifier}?src=qr`;
-      
-      const qrDataUrl = await QRCode.toDataURL(cardUrl, {
-        errorCorrectionLevel: 'M',
-        type: 'image/png',
-        width: 200,
-        margin: 1
-      });
-      
-      res.json({ qrCode: qrDataUrl });
-    } else {
-      // Legacy: lookup by slug to get short code
-      const slug = identifier.toLowerCase();
-      db.get("SELECT short_code FROM cards WHERE slug = ? LIMIT 1", [slug], async (err, row) => {
-        if (err) return next(err);
-        if (!row || !row.short_code) {
-          return res.status(404).json({ error: "Card not found" });
-        }
-        cardUrl = `${baseUrl}/${row.short_code}?src=qr`;
-        
-        try {
-          const qrDataUrl = await QRCode.toDataURL(cardUrl, {
-            errorCorrectionLevel: 'M',
-            type: 'image/png',
-            width: 200,
-            margin: 1
-          });
-          res.json({ qrCode: qrDataUrl });
-        } catch (qrErr) {
-          next(qrErr);
-        }
-      });
+    const cardUrl = await resolveReadableCardQrUrl(req, req.params.identifier);
+    if (!cardUrl) {
+      return res.status(404).json({ error: "Card not found" });
     }
+    const qrDataUrl = await QRCode.toDataURL(cardUrl, {
+      errorCorrectionLevel: 'M',
+      type: 'image/png',
+      width: 200,
+      margin: 1
+    });
+    res.json({ qrCode: qrDataUrl });
   } catch (err) {
     next(err);
   }
 });
 
 // POST: optionally accept a rich payload to encode in the QR,
-// falling back to the card short code URL if payload is missing/invalid.
+// falling back to the card readable URL if payload is missing/invalid.
 app.post('/api/qr/:identifier', publicReadLimiter, [
   param('identifier').trim().matches(/^[a-zA-Z0-9-]+$/).withMessage('Invalid identifier'),
   body('payload')
@@ -5420,48 +5435,14 @@ app.post('/api/qr/:identifier', publicReadLimiter, [
     .withMessage('payload must be a string up to 5000 characters')
 ], handleValidationErrors, async (req, res, next) => {
   try {
-    const identifier = req.params.identifier;
-    const baseUrl = req.protocol + '://' + req.get('host');
-    
-    // Check if it's a short code (exactly 7 alphanumeric chars) or slug
-    const isShortCode = /^[a-zA-Z0-9]{7}$/.test(identifier);
-    
-    let cardUrl;
-    if (isShortCode) {
-      cardUrl = `${baseUrl}/${identifier}?src=qr`;
-    } else {
-      const slug = identifier.toLowerCase();
-      db.get("SELECT short_code FROM cards WHERE slug = ? LIMIT 1", [slug], async (err, row) => {
-        if (err) return next(err);
-        if (!row || !row.short_code) {
-          return res.status(404).json({ error: "Card not found" });
-        }
-        cardUrl = `${baseUrl}/${row.short_code}?src=qr`;
-        
-        let qrContent = cardUrl;
-        if (typeof req.body?.payload === 'string' && req.body.payload.trim()) {
-          // Use the provided payload as-is; it may itself be JSON
-          qrContent = req.body.payload.trim();
-        }
-
-        try {
-          const qrDataUrl = await QRCode.toDataURL(qrContent, {
-            errorCorrectionLevel: 'M',
-            type: 'image/png',
-            width: 200,
-            margin: 1
-          });
-          res.json({ qrCode: qrDataUrl });
-        } catch (qrErr) {
-          next(qrErr);
-        }
-      });
-      return;
+    const cardUrl = await resolveReadableCardQrUrl(req, req.params.identifier);
+    if (!cardUrl) {
+      return res.status(404).json({ error: "Card not found" });
     }
 
     let qrContent = cardUrl;
     if (typeof req.body?.payload === 'string' && req.body.payload.trim()) {
-      // Use the provided payload as-is; it may itself be JSON
+      // Use the provided payload as-is; it may itself be JSON/vCard
       qrContent = req.body.payload.trim();
     }
 
@@ -7020,7 +7001,7 @@ app.get('/api/admin/cards/qr-pack', requireAuth, requireRole('owner'), apiLimite
         ? `${origin}/${r.slug}`
         : `${origin}/${orgSlug}/${r.slug}`;
       const shortUrl = r.short_code ? `${origin}/${r.short_code}` : fullUrl;
-      const qrScanUrl = `${shortUrl}?src=qr`;
+      const qrScanUrl = `${fullUrl}?src=qr`;
       const qrDataUrl = await QRCode.toDataURL(qrScanUrl, { errorCorrectionLevel: 'M', width: 220, margin: 1 });
       items.push({
         slug: r.slug,

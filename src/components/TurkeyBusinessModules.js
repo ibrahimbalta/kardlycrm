@@ -326,9 +326,20 @@ export function TurkeyBusinessEditor({ data, setData, slug, settings }) {
   const [bgVariant, setBgVariant] = useState('dark');
   const [generatingBg, setGeneratingBg] = useState(false);
 
+  const orgSlug = data._orgSlug || data._orgBrand?.orgSlug || settings?.org_slug || '';
+  const cardSlug = data._slug || slug || '';
+  const customDomainHost = String(data._orgBrand?.customDomain || settings?.custom_domain || '').toLowerCase();
+  const isCustomHost = Boolean(
+    typeof window !== 'undefined' &&
+    customDomainHost &&
+    window.location.hostname.toLowerCase() === customDomainHost
+  );
+  const readablePath = cardSlug
+    ? (isCustomHost ? `/${cardSlug}` : (orgSlug ? `/${orgSlug}/${cardSlug}` : `/${cardSlug}`))
+    : (data._shortCode ? `/${data._shortCode}` : '');
   const cardUrl = typeof window !== 'undefined'
-    ? `${window.location.origin}/${data._shortCode || slug || ''}?src=qr`
-    : `https://kardly.site/${data._shortCode || slug || ''}?src=qr`;
+    ? `${window.location.origin}${readablePath}?src=qr`
+    : `https://kardly.site${readablePath}?src=qr`;
 
   const matchedThemeColor =
     settings?.theme_colors?.find((c) => c.name === data.theme?.color) || settings?.theme_colors?.[0];
