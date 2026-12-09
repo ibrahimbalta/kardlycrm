@@ -224,16 +224,16 @@ export function TurkeyBusinessCardBlocks({ data, accentColor = '#F43F7A', onTrac
             {tPub.storesTitle}
           </div>
           <div className="grid grid-cols-2 gap-2.5">
-            {activePlatforms.map((p) => (
+            {activePlatforms.map((p, idx) => (
               <a
                 key={p.key}
                 href={localPlatforms[p.key]}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group flex items-center gap-2.5 p-3 rounded-2xl bg-white dark:bg-white/[0.04] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
+                className={`${activePlatforms.length % 2 === 1 && idx === activePlatforms.length - 1 ? 'col-span-2 ' : ''}group flex items-center gap-2 p-2.5 rounded-2xl bg-white dark:bg-white/[0.04] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all`}
               >
                 <span
-                  className="w-8 h-8 rounded-xl flex items-center justify-center text-[11px] font-extrabold shrink-0 shadow-sm transition-transform group-hover:scale-105"
+                  className="w-7 h-7 rounded-xl flex items-center justify-center text-[10px] font-extrabold shrink-0 shadow-sm transition-transform group-hover:scale-105"
                   style={{ backgroundColor: p.bg, color: p.fg }}
                 >
                   {p.short}
@@ -270,7 +270,11 @@ export function TurkeyBusinessCardBlocks({ data, accentColor = '#F43F7A', onTrac
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          {(() => {
+            const navCount = [navLinks.google, navLinks.yandex, navLinks.apple].filter(Boolean).length;
+            const navGridCls = navCount === 1 ? 'grid-cols-1' : navCount === 2 ? 'grid-cols-2' : 'grid-cols-3';
+            return (
+              <div className={`grid ${navGridCls} gap-2`}>
             {navLinks.google && (
               <a
                 href={navLinks.google}
@@ -304,7 +308,9 @@ export function TurkeyBusinessCardBlocks({ data, accentColor = '#F43F7A', onTrac
                 <span>Apple Maps</span>
               </a>
             )}
-          </div>
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>

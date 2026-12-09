@@ -12,9 +12,11 @@ import {
   Download, FileText, Calendar, Video, Music, ShoppingCart,
   Link as LinkIcon, Youtube, Facebook, MessageCircle, Sun, Moon,
   ChevronUp, ChevronDown, GripVertical, Settings, Copy,
-  BarChart3, Building2, QrCode, Sparkles, ShieldAlert, ShieldCheck, CreditCard, LayoutGrid
+  BarChart3, Building2, QrCode, Sparkles, ShieldAlert, ShieldCheck, CreditCard, LayoutGrid,
+  Rocket, ArrowUpRight
 } from 'lucide-react';
 import { siX, siInstagram, siGithub, siMatrix } from 'simple-icons';
+import { resolveSmartLinkVisual, getSymmetricalActionGrid, getSocialRowGridClass } from './utils/linkVisuals';
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -3742,11 +3744,13 @@ function PublicCardRoute({ view, isPublicLoading, error, data, settings, customO
 }
 
 function CardDisplay({ data, settings, darkMode, toggleDarkMode, showAlert, isPublicView = false, publicSlug = '', globalDeferredPrompt = null, clearGlobalDeferredPrompt = null, onGlobalPwaInstalled = null }) {
-  const { lang } = useLang();
+  const { lang, setLang } = useLang();
   const tPub = TRANSLATIONS[lang]?.publicCard || TRANSLATIONS.tr.publicCard;
   const { personal = {}, contact = {}, social = {}, images = {}, theme = { color: 'indigo' }, links = [], privacy = {}, sendDetails = {} } = data;
   const themeColor = settings?.theme_colors?.find(c => c.name === theme.color);
   const [showQR, setShowQR] = useState(false);
+  const [bioExpanded, setBioExpanded] = useState(false);
+  const [classicInlineQrUrl, setClassicInlineQrUrl] = useState('');
   const [qrMode, setQrMode] = useState(() => {
     if (typeof navigator !== 'undefined') {
       return navigator.onLine ? 'simple' : 'rich';
@@ -4423,6 +4427,23 @@ END:VCARD`;
     ...classicMandatoryLinks.filter((m) => m.url && !links.some((l) => l.url === m.url)).map((m, i) => ({ ...m, id: m.id || `org-${i}`, _isCorporate: true }))
   ];
   const classicMergedData = mergeCardBusinessData(data, settings);
+  const classicPlainBio = sanitizeText(String(personal.bio || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+  const classicNeedsBioToggle = classicPlainBio.length > 140;
+  const classicClampedBio = classicNeedsBioToggle && !bioExpanded
+    ? `${classicPlainBio.slice(0, 140).replace(/\s+\S*$/, '')}...`
+    : classicPlainBio;
+  const classicQrTarget = prettyCardUrl ? `${prettyCardUrl}?src=qr` : (shortUrl ? `${shortUrl}?src=qr` : '');
+
+  useEffect(() => {
+    if (!classicQrTarget) return;
+    let cancelled = false;
+    import('qrcode').then((QRCode) => {
+      QRCode.toDataURL(classicQrTarget, { width: 160, margin: 1 }).then((url) => {
+        if (!cancelled) setClassicInlineQrUrl(url);
+      }).catch(() => {});
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [classicQrTarget]);
 
   return (
     <div className="flex flex-col h-full bg-card dark:bg-card-dark">
@@ -4460,17 +4481,31 @@ END:VCARD`;
         })()}
 
         {/* Frosted Glass Top Controls */}
-        <div className="absolute top-4 right-4 flex gap-2 z-10">
-          <button onClick={toggleDarkMode} className="bg-black/35 hover:bg-black/55 backdrop-blur-md p-2.5 rounded-full text-white transition-all ring-1 ring-white/20 shadow-lg">
+        <div className="absolute top-4 right-4 flex items-center gap-1.5 z-10">
+          <div className="inline-flex items-center rounded-full bg-black/35 backdrop-blur-md p-0.5 ring-1 ring-white/20">
+            {['tr', 'en', 'de'].map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setLang(code)}
+                className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase transition-colors ${
+                  lang === code ? 'bg-white text-slate-900 shadow-sm' : 'text-white/80 hover:text-white'
+                }`}
+              >
+                {code}
+              </button>
+            ))}
+          </div>
+          <button onClick={toggleDarkMode} className="bg-black/35 hover:bg-black/55 backdrop-blur-md p-2 rounded-full text-white transition-all ring-1 ring-white/20 shadow-lg">
             {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
-          <button onClick={() => setShowQR(true)} className="bg-black/35 hover:bg-black/55 backdrop-blur-md p-2.5 rounded-full text-white transition-all ring-1 ring-white/20 shadow-lg" aria-label="QR Kodu Göster" title="QR Kodu Göster">
+          <button onClick={() => setShowQR(true)} className="bg-black/35 hover:bg-black/55 backdrop-blur-md p-2 rounded-full text-white transition-all ring-1 ring-white/20 shadow-lg" aria-label="QR Kodu Göster" title="QR Kodu Göster">
             <Share2 className="w-4 h-4" />
           </button>
           {shouldShowInstallButton && (
             <button
               onClick={handleInstallAppClick}
-              className="bg-black/35 hover:bg-black/55 backdrop-blur-md p-2.5 rounded-full text-white transition-all ring-1 ring-white/20 shadow-lg"
+              className="bg-black/35 hover:bg-black/55 backdrop-blur-md p-2 rounded-full text-white transition-all ring-1 ring-white/20 shadow-lg"
               aria-label="Kartviziti Uygulama (PWA/APK) Olarak Yükle"
               title="Kartviziti Uygulama (PWA/APK) Olarak Yükle"
             >
@@ -4546,141 +4581,162 @@ END:VCARD`;
           )}
 
           {personal.bio && (
-            <p
-              className="mt-4 text-text-secondary dark:text-text-secondary-dark leading-relaxed text-[13px] max-w-xs"
-              dangerouslySetInnerHTML={{ __html: sanitizeHTML(personal.bio) }}
-            />
+            classicNeedsBioToggle ? (
+              <button
+                type="button"
+                onClick={() => setBioExpanded((v) => !v)}
+                className="mt-4 max-w-xs text-center text-text-secondary dark:text-text-secondary-dark leading-relaxed text-[13px]"
+              >
+                {bioExpanded ? (
+                  <span className="block" dangerouslySetInnerHTML={{ __html: sanitizeHTML(personal.bio) }} />
+                ) : (
+                  <span className="block">{classicClampedBio}</span>
+                )}
+                <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-extrabold text-action">
+                  <span>{bioExpanded ? tPub.aboutShowLess : tPub.aboutReadMore}</span>
+                  {bioExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                </span>
+              </button>
+            ) : (
+              <p
+                className="mt-4 text-text-secondary dark:text-text-secondary-dark leading-relaxed text-[13px] max-w-xs"
+                dangerouslySetInnerHTML={{ __html: sanitizeHTML(personal.bio) }}
+              />
+            )
           )}
         </div>
 
-        {/* Executive Action Dock (Colorful Square Tiles) */}
-        <div className="grid grid-cols-3 gap-2.5 mb-3">
-          {(() => {
-            const requireInteraction = privacy.requireInteraction ?? true;
-            const shouldShowVCF = !requireInteraction || contactRevealed;
-            if (shouldShowVCF) {
-              return (
-                <button
-                  onClick={generateVCard}
-                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 flex flex-col items-center justify-center gap-1.5 rounded-2xl font-bold text-[11px] sm:text-xs text-white transition-all hover:-translate-y-0.5 active:scale-95 shadow-lg"
-                  style={{
-                    background: cardGradient,
-                    boxShadow: `0 10px 22px -8px ${cardAccent}88`,
-                  }}
-                >
-                  <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                    <Save className="w-4 h-4" />
-                  </span>
-                  <span className="leading-tight text-center">{tPub.saveContact}</span>
-                </button>
-              );
-            }
-            return null;
-          })()}
-          {(() => {
-            const requireInteraction = privacy.requireInteraction ?? true;
-            const useObfuscation = privacy.clientSideObfuscation ?? false;
-            const hasEmail = contact.email;
-            const hasPhone = contact.phone;
+        {/* Executive Action Dock (Symmetrical Colorful Tiles) */}
+        {(() => {
+          const requireInteraction = privacy.requireInteraction ?? true;
+          const useObfuscation = privacy.clientSideObfuscation ?? false;
+          const hasEmail = Boolean(contact.email);
+          const hasPhone = Boolean(contact.phone);
 
-            if (requireInteraction && !contactRevealed && (hasEmail || hasPhone)) {
-              return (
+          if (requireInteraction && !contactRevealed && (hasEmail || hasPhone)) {
+            return (
+              <div className="mb-4">
                 <button
                   onClick={() => setContactRevealed(true)}
-                  className="col-span-3 flex items-center justify-center gap-2 py-3.5 rounded-2xl font-bold text-sm bg-surface/90 dark:bg-white/[0.06] text-text-primary dark:text-text-primary-dark ring-1 ring-black/[0.06] dark:ring-white/[0.1] shadow-sm hover:shadow-md transition-all"
+                  className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-bold text-sm bg-surface/90 dark:bg-white/[0.06] text-text-primary dark:text-text-primary-dark ring-1 ring-black/[0.06] dark:ring-white/[0.1] shadow-sm hover:shadow-md transition-all"
                 >
                   <Eye className="w-4 h-4" style={{ color: cardAccent }} /> {tPub.showContact}
                 </button>
-              );
-            }
-
-            const emailValue = hasEmail ? contact.email : '';
-            const phoneValue = hasPhone ? contact.phone : '';
-            const emailData = useObfuscation && emailValue ? obfuscateContact(emailValue) : '';
-            const phoneData = useObfuscation && phoneValue ? obfuscateContact(phoneValue) : '';
-
-            return (
-              <>
-                {showWhatsappOption && (
-                  <a
-                    href={whatsappLink}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() => trackCardEvent('whatsapp')}
-                    className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/25 hover:-translate-y-0.5 active:scale-95 transition-all"
-                  >
-                    <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                      <MessageCircle className="w-4 h-4" />
-                    </span>
-                    <span className="leading-tight text-center">{tPub.whatsapp}</span>
-                  </a>
-                )}
-                {hasPhone && (
-                  <a
-                    href={useObfuscation ? '#' : `tel:${phoneValue}`}
-                    data-phone={useObfuscation ? phoneData : undefined}
-                    onClick={(e) => {
-                      trackCardEvent('call');
-                      if (useObfuscation) {
-                        e.preventDefault();
-                        const actualPhone = deobfuscateContact(e.currentTarget.dataset.phone);
-                        window.location.href = `tel:${actualPhone}`;
-                      }
-                    }}
-                    className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-lg shadow-indigo-500/25 hover:-translate-y-0.5 active:scale-95 transition-all"
-                  >
-                    <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                      <Phone className="w-4 h-4" />
-                    </span>
-                    <span className="leading-tight text-center">{tPub.call}</span>
-                  </a>
-                )}
-                {hasEmail && (
-                  <a
-                    href={useObfuscation ? '#' : `mailto:${emailValue}`}
-                    data-email={useObfuscation ? emailData : undefined}
-                    onClick={(e) => {
-                      trackCardEvent('email');
-                      if (useObfuscation) {
-                        e.preventDefault();
-                        const actualEmail = deobfuscateContact(e.currentTarget.dataset.email);
-                        window.location.href = `mailto:${actualEmail}`;
-                      }
-                    }}
-                    className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-rose-500 to-pink-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-lg shadow-rose-500/25 hover:-translate-y-0.5 active:scale-95 transition-all"
-                  >
-                    <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                      <Mail className="w-4 h-4" />
-                    </span>
-                    <span className="leading-tight text-center">{tPub.email}</span>
-                  </a>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowQR(true)}
-                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-lg shadow-amber-500/25 hover:-translate-y-0.5 active:scale-95 transition-all"
-                >
-                  <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                    <QrCode className="w-4 h-4" />
-                  </span>
-                  <span className="leading-tight text-center">{tPub.qrCode}</span>
-                </button>
-                {showSendDetailsBlock && (
-                  <button
-                    type="button"
-                    onClick={() => setShowLeadModal(true)}
-                    className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-lg shadow-violet-500/25 hover:-translate-y-0.5 active:scale-95 transition-all"
-                  >
-                    <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                      <Sparkles className="w-4 h-4" />
-                    </span>
-                    <span className="leading-tight text-center">{tPub.leaveInfo}</span>
-                  </button>
-                )}
-              </>
+              </div>
             );
-          })()}
-        </div>
+          }
+
+          const emailValue = hasEmail ? contact.email : '';
+          const phoneValue = hasPhone ? contact.phone : '';
+          const emailData = useObfuscation && emailValue ? obfuscateContact(emailValue) : '';
+          const phoneData = useObfuscation && phoneValue ? obfuscateContact(phoneValue) : '';
+
+          const actionTiles = [
+            {
+              id: 'save',
+              label: tPub.saveContact,
+              icon: Save,
+              style: { background: cardGradient, boxShadow: `0 10px 22px -8px ${cardAccent}88` },
+              onClick: generateVCard,
+            },
+            ...(showWhatsappOption ? [{
+              id: 'wa',
+              label: tPub.whatsapp,
+              icon: MessageCircle,
+              cls: 'bg-gradient-to-br from-emerald-500 to-teal-600 shadow-lg shadow-emerald-500/25',
+              href: whatsappLink,
+              external: true,
+              onClick: () => trackCardEvent('whatsapp'),
+            }] : []),
+            ...(hasPhone ? [{
+              id: 'call',
+              label: tPub.call,
+              icon: Phone,
+              cls: 'bg-gradient-to-br from-blue-500 to-indigo-600 shadow-lg shadow-indigo-500/25',
+              href: useObfuscation ? '#' : `tel:${phoneValue}`,
+              dataAttr: useObfuscation ? { 'data-phone': phoneData } : {},
+              onClick: (e) => {
+                trackCardEvent('call');
+                if (useObfuscation) {
+                  e.preventDefault();
+                  const actualPhone = deobfuscateContact(e.currentTarget.dataset.phone);
+                  window.location.href = `tel:${actualPhone}`;
+                }
+              },
+            }] : []),
+            ...(hasEmail ? [{
+              id: 'email',
+              label: tPub.email,
+              icon: Mail,
+              cls: 'bg-gradient-to-br from-rose-500 to-pink-600 shadow-lg shadow-rose-500/25',
+              href: useObfuscation ? '#' : `mailto:${emailValue}`,
+              dataAttr: useObfuscation ? { 'data-email': emailData } : {},
+              onClick: (e) => {
+                trackCardEvent('email');
+                if (useObfuscation) {
+                  e.preventDefault();
+                  const actualEmail = deobfuscateContact(e.currentTarget.dataset.email);
+                  window.location.href = `mailto:${actualEmail}`;
+                }
+              },
+            }] : []),
+            {
+              id: 'qr',
+              label: tPub.qrCode,
+              icon: QrCode,
+              cls: 'bg-gradient-to-br from-amber-500 to-orange-600 shadow-lg shadow-amber-500/25',
+              onClick: () => setShowQR(true),
+            },
+            ...(showSendDetailsBlock ? [{
+              id: 'lead',
+              label: tPub.leaveInfo,
+              icon: Sparkles,
+              cls: 'bg-gradient-to-br from-violet-600 to-fuchsia-600 shadow-lg shadow-violet-500/25',
+              onClick: () => setShowLeadModal(true),
+            }] : []),
+          ];
+          const { gridClass, getItemSpan } = getSymmetricalActionGrid(actionTiles.length);
+          return (
+            <div className={`grid ${gridClass} gap-2.5 mb-4`}>
+              {actionTiles.map((act, idx) => {
+                const IconComp = act.icon;
+                const tileCls = `${getItemSpan(idx)} py-3 sm:py-3.5 px-2 flex flex-col items-center justify-center gap-1.5 rounded-2xl ${act.cls || ''} font-bold text-[11px] sm:text-xs text-white transition-all hover:-translate-y-0.5 active:scale-95 shadow-lg`;
+                const inner = (
+                  <>
+                    <span className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                      <IconComp className="w-4 h-4" />
+                    </span>
+                    <span className="leading-tight text-center truncate w-full px-1">{act.label}</span>
+                  </>
+                );
+                return act.href ? (
+                  <a
+                    key={act.id}
+                    href={act.href}
+                    target={act.external ? '_blank' : undefined}
+                    rel={act.external ? 'noreferrer' : undefined}
+                    onClick={act.onClick}
+                    className={tileCls}
+                    style={act.style}
+                    {...(act.dataAttr || {})}
+                  >
+                    {inner}
+                  </a>
+                ) : (
+                  <button
+                    key={act.id}
+                    type="button"
+                    onClick={act.onClick}
+                    className={tileCls}
+                    style={act.style}
+                  >
+                    {inner}
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })()}
 
         {/* Bilgilerini Gönder CTA */}
         {showSendDetailsBlock && (
@@ -4748,51 +4804,89 @@ END:VCARD`;
           </div>
         )}
 
-        {/* Sleek Custom + Mandatory Corporate Links */}
+        {/* Sleek 2-Column Smart-Icon Bento Links */}
         {classicAllLinks.length > 0 && (
-          <div className="space-y-2 mb-7">
-            <div className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-text-muted dark:text-text-muted-dark px-1">
-              Bağlantılar
+          <div className="space-y-2.5 mb-7">
+            <div className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-text-muted dark:text-text-muted-dark px-1 inline-flex items-center gap-1.5">
+              <Rocket className="w-3 h-3 text-action" />
+              <span>{tPub.projectsAndLinks}</span>
             </div>
-            {classicAllLinks.map(link => {
-              let host = '';
-              try { host = new URL(link.url).hostname.replace(/^www\./, ''); } catch (e) {}
-              return (
-                <a
-                  key={link.id}
-                  href={link.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={() => trackCardEvent('link_click', link.title)}
-                  className="group flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-white dark:bg-white/[0.04] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
-                >
-                  <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-white shadow-sm transition-transform group-hover:scale-105"
-                    style={{ background: cardGradient }}
+            <div className={`grid ${classicAllLinks.length === 1 ? 'grid-cols-1' : 'grid-cols-2'} gap-2.5`}>
+              {classicAllLinks.map((link, idx) => {
+                let host = '';
+                try { host = new URL(link.url).hostname.replace(/^www\./, ''); } catch (e) {}
+                const visual = resolveSmartLinkVisual(link.url, link.title, idx);
+                const isOddLast = classicAllLinks.length > 1 && classicAllLinks.length % 2 === 1 && idx === classicAllLinks.length - 1;
+                return (
+                  <a
+                    key={link.id || idx}
+                    href={link.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => trackCardEvent('link_click', link.title)}
+                    className={`${isOddLast ? 'col-span-2 ' : ''}group p-3 rounded-2xl bg-white dark:bg-white/[0.04] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition-all flex flex-col justify-between gap-2 text-left`}
                   >
-                    <LinkGlyph link={link} className="w-3.5 h-3.5" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="font-bold text-[13px] text-text-primary dark:text-text-primary-dark truncate leading-tight flex items-center gap-1.5">
-                      <span className="truncate">{sanitizeText(link.title || '')}</span>
-                      {link._isCorporate && (
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-surface dark:bg-white/10 text-text-muted shrink-0">
-                          Kurum
+                    <div className="flex items-center justify-between gap-1.5 w-full">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className={`w-8 h-8 rounded-xl bg-gradient-to-br ${visual.grad} text-white flex items-center justify-center shrink-0 shadow-sm transition-transform group-hover:scale-105`}>
+                          {link.iconUrl ? (
+                            <LinkGlyph link={link} className="w-4 h-4" />
+                          ) : (
+                            visual.renderIcon('w-4 h-4')
+                          )}
                         </span>
+                        {link._isCorporate && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-action/10 text-action shrink-0">
+                            {tPub.corpBadge}
+                          </span>
+                        )}
+                      </div>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-text-muted opacity-50 group-hover:opacity-100 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                    </div>
+                    <div className="min-w-0 w-full">
+                      <div className="font-extrabold text-xs text-text-primary dark:text-text-primary-dark leading-snug group-hover:text-action transition-colors">
+                        {sanitizeText(link.title || host || '')}
+                      </div>
+                      {host && (
+                        <div className="text-[10px] font-semibold text-text-muted dark:text-text-muted-dark truncate mt-0.5">
+                          {host}
+                        </div>
                       )}
                     </div>
-                    {host && (
-                      <div className="text-[11px] text-text-muted dark:text-text-muted-dark truncate">
-                        {host}
-                      </div>
-                    )}
-                  </div>
-                  <ChevronDown className="w-4 h-4 -rotate-90 text-text-muted opacity-50 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all shrink-0" />
-                </a>
-              );
-            })}
+                  </a>
+                );
+              })}
+            </div>
           </div>
         )}
+
+        {/* Embedded Scannable QR Strip */}
+        <button
+          type="button"
+          onClick={() => setShowQR(true)}
+          className="w-full mb-6 rounded-2xl p-3 bg-white dark:bg-white/[0.04] ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all flex items-center justify-between gap-3 text-left"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            {classicInlineQrUrl ? (
+              <img src={classicInlineQrUrl} alt="QR" className="w-16 h-16 rounded-xl bg-white p-1 shadow-sm shrink-0" />
+            ) : (
+              <span className="w-14 h-14 rounded-xl bg-surface dark:bg-white/10 flex items-center justify-center shrink-0">
+                <QrCode className="w-8 h-8 opacity-75" />
+              </span>
+            )}
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-text-primary dark:text-white leading-tight">{tPub.scanQr}</div>
+              <div className="text-[11px] text-text-muted dark:text-text-muted-dark mt-0.5">{tPub.savePhone}</div>
+            </div>
+          </div>
+          <span
+            className="px-3 py-1.5 rounded-full text-[11px] font-extrabold text-white shrink-0 inline-flex items-center gap-1 shadow-sm"
+            style={{ background: cardGradient }}
+          >
+            <Share2 className="w-3 h-3" />
+            <span>{tPub.qrCode}</span>
+          </span>
+        </button>
 
         <TurkeyBusinessCardBlocks
           data={classicMergedData}
@@ -4800,22 +4894,63 @@ END:VCARD`;
           onTrackEvent={trackCardEvent}
         />
 
-        {/* Sleek Social Icon Dock */}
-        <div className="flex flex-wrap items-center justify-center gap-3 mb-8">
-           <SocialIcon url={contact.website} icon={Globe} label="Web" themeColor={themeColor} />
-           <SocialIcon url={social.linkedin} icon={LinkedinIcon} label="LinkedIn" themeColor={themeColor} />
-           <SocialIcon url={social.twitter} icon={TwitterIcon} label="X" themeColor={themeColor} />
-           <SocialIcon url={social.instagram} icon={InstagramIcon} label="Instagram" themeColor={themeColor} />
-           <SocialIcon url={social.github} icon={GithubIcon} label="GitHub" themeColor={themeColor} />
-           <SocialIcon url={social.matrix} icon={MatrixIcon} label="Matrix" themeColor={themeColor} />
-        </div>
+        {/* Symmetrical Circular Social Icon Dock */}
+        {(() => {
+          const classicSocials = [
+            { url: contact.website, Icon: Globe, label: 'Web', grad: 'from-violet-600 to-indigo-600' },
+            { url: social.linkedin, Icon: LinkedinIcon, label: 'LinkedIn', grad: 'from-sky-500 to-blue-700' },
+            { url: social.twitter, Icon: TwitterIcon, label: 'X', grad: 'from-zinc-800 to-black' },
+            { url: social.instagram, Icon: InstagramIcon, label: 'Instagram', grad: 'from-pink-500 via-rose-500 to-amber-500' },
+            { url: social.github, Icon: GithubIcon, label: 'GitHub', grad: 'from-slate-700 to-slate-900' },
+            { url: social.matrix, Icon: MatrixIcon, label: 'Matrix', grad: 'from-emerald-500 to-teal-600' },
+          ].filter((s) => Boolean(s.url));
+          if (classicSocials.length === 0) return null;
+          return (
+            <div className="space-y-2.5 mb-7">
+              <div className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-center text-text-muted dark:text-text-muted-dark">
+                {tPub.socialChannels}
+              </div>
+              <div className={`grid ${getSocialRowGridClass(classicSocials.length)} gap-2.5 mx-auto`}>
+                {classicSocials.map(({ url, Icon, label, grad }) => (
+                  <a
+                    key={label}
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={label}
+                    className="flex flex-col items-center gap-1 group"
+                  >
+                    <div className={`w-11 h-11 rounded-full bg-gradient-to-br ${grad} text-white flex items-center justify-center shadow-md transition-all group-hover:-translate-y-0.5 active:scale-95`}>
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <span className="text-[10px] font-bold text-text-muted dark:text-text-muted-dark truncate max-w-[64px]">
+                      {label}
+                    </span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
 
-        {/* Minimal Employee Action Pills + Understated Brand Footer */}
-        <div className="pt-4 pb-2 text-center mt-auto space-y-2">
+        {/* Minimal Employee Action Pills + Corporate Showcase Shortcut + Brand Footer */}
+        <div className="pt-4 pb-2 text-center mt-auto space-y-2.5">
           {employeeScannerBar}
-          <div className="inline-flex items-center justify-center px-3.5 py-1.5 rounded-full bg-surface/70 dark:bg-white/[0.04] ring-1 ring-black/[0.04] dark:ring-white/[0.06]">
-            <img src="/graphics/Kardly_Logo.svg" alt="Kardly.site" className="h-5 w-auto dark:hidden kardly-logo" />
-            <img src="/graphics/Kardly_Logo_DarkBg.svg" alt="Kardly.site" className="h-5 w-auto hidden dark:block kardly-logo" />
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {fallbackMiniSiteHref && (
+              <a
+                href={fallbackMiniSiteHref}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white dark:bg-white/[0.06] ring-1 ring-black/[0.06] dark:ring-white/10 text-[11px] font-extrabold text-text-primary dark:text-white hover:text-action transition-all shadow-sm"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                <span>{tPub.corporateShowcase}</span>
+                <ArrowUpRight className="w-3 h-3 opacity-70" />
+              </a>
+            )}
+            <div className="inline-flex items-center justify-center px-3.5 py-1.5 rounded-full bg-surface/70 dark:bg-white/[0.04] ring-1 ring-black/[0.04] dark:ring-white/[0.06]">
+              <img src="/graphics/Kardly_Logo.svg" alt="Kardly.site" className="h-5 w-auto dark:hidden kardly-logo" />
+              <img src="/graphics/Kardly_Logo_DarkBg.svg" alt="Kardly.site" className="h-5 w-auto hidden dark:block kardly-logo" />
+            </div>
           </div>
           {isPublicView && !data?._viewerCanScan && (
             <div>
