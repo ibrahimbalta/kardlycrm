@@ -1,6 +1,12 @@
-# Build Stage
-FROM node:22-bookworm-slim AS build
+# Shared Node + Native Build Toolchain (excluded from final runtime image)
+FROM node:22-bookworm-slim AS builder-base
 WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-distutils make g++ ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Frontend Build Stage
+FROM builder-base AS build
 
 COPY package*.json ./
 COPY tailwind.config.js ./
@@ -14,7 +20,13 @@ COPY src/ src/
 # Build the app (prebuild runs capture-git-info.js safely even without .git)
 RUN npm run build
 
-# Production Stage
+# Production Dependencies Stage (cached cleanly across src/ & server.js changes)
+FROM builder-base AS prod-deps
+
+COPY package*.json ./
+RUN npm install --omit=dev --ignore-scripts=false
+
+# Final Production Stage
 FROM node:22-bookworm-slim
 WORKDIR /app
 
@@ -26,10 +38,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends fontconfig curl
     && fc-cache -f /usr/share/fonts/ \
     && rm -rf /var/lib/apt/lists/*
 
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/build ./build
 COPY --from=build /app/src/active-branch.json ./src/active-branch.json
 COPY package*.json ./
-RUN npm install --omit=dev --ignore-scripts=false
 COPY server.js .
 COPY matrix-url.js .
 COPY short-code.js .
