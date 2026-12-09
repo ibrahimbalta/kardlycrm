@@ -2,13 +2,81 @@ import React, { useState, useEffect, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 import {
   Users, BarChart3, MapPin, Upload, QrCode, Download, Search,
-  Check, X, Trash2, Printer, Phone, Mail, Building2, ArrowRight,
+  Check, X, Trash2, Printer, Phone, Mail, Building2, ArrowRight, ArrowUpRight,
   ShieldAlert, RefreshCw, Plus, Edit3, FileSpreadsheet, ExternalLink,
   CheckCircle2, Sparkles, MessageCircle, Eye, EyeOff, UserCheck, Camera, User, ShieldCheck, Calendar, Save,
-  Globe, Share2, FileText, ChevronDown, ChevronUp, Zap, Briefcase, Image as ImageIcon, Lock, Key, Copy, Store
+  Globe, Share2, FileText, ChevronDown, ChevronUp, Zap, Briefcase, Image as ImageIcon, Lock, Key, Copy, Store,
+  Rocket, Layers, ShoppingBag, Compass
 } from 'lucide-react';
+import { siX, siInstagram, siYoutube, siFacebook, siGithub, siTiktok, siWhatsapp, siTelegram } from 'simple-icons';
 import { LOCAL_PLATFORMS } from './TurkeyBusinessModules';
 import { TRANSLATIONS, useLang } from '../i18n';
+
+const LINKEDIN_SVG_PATH = 'M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z';
+
+const SOCIAL_SVG_PATHS = {
+  instagram: siInstagram.path,
+  linkedin: LINKEDIN_SVG_PATH,
+  youtube: siYoutube.path,
+  facebook: siFacebook.path,
+  x: siX.path,
+};
+
+function SvgBrandIcon({ path, className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+      <path d={path} />
+    </svg>
+  );
+}
+
+const BRAND_ICON_MATCHERS = [
+  { match: /instagram\.com/i, path: siInstagram.path, grad: 'from-pink-500 via-rose-500 to-amber-500' },
+  { match: /linkedin\.com/i, path: LINKEDIN_SVG_PATH, grad: 'from-sky-500 to-blue-700' },
+  { match: /(youtube\.com|youtu\.be)/i, path: siYoutube.path, grad: 'from-red-500 to-rose-700' },
+  { match: /(facebook\.com|fb\.com)/i, path: siFacebook.path, grad: 'from-blue-500 to-indigo-700' },
+  { match: /(twitter\.com|x\.com)/i, path: siX.path, grad: 'from-zinc-800 to-black' },
+  { match: /github\.com/i, path: siGithub.path, grad: 'from-slate-700 to-zinc-900' },
+  { match: /tiktok\.com/i, path: siTiktok.path, grad: 'from-zinc-900 via-rose-600 to-cyan-500' },
+  { match: /(wa\.me|whatsapp\.com)/i, path: siWhatsapp.path, grad: 'from-emerald-500 to-teal-600' },
+  { match: /(t\.me|telegram\.)/i, path: siTelegram.path, grad: 'from-sky-400 to-blue-600' },
+];
+
+const LINK_CARD_FALLBACK_VISUALS = [
+  { icon: Rocket, grad: 'from-rose-500 to-pink-600' },
+  { icon: Layers, grad: 'from-violet-600 to-indigo-600' },
+  { icon: Sparkles, grad: 'from-emerald-500 to-teal-600' },
+  { icon: Compass, grad: 'from-amber-500 to-orange-600' },
+  { icon: Briefcase, grad: 'from-sky-500 to-blue-600' },
+  { icon: Globe, grad: 'from-fuchsia-600 to-purple-700' },
+];
+
+/**
+ * Resolves a colorful gradient and brand/semantic icon for a corporate link card.
+ */
+function resolveSmartLinkVisual(url = '', title = '', idx = 0) {
+  const rawUrl = String(url || '');
+  const rawTitle = String(title || '').toLowerCase();
+  const brand = BRAND_ICON_MATCHERS.find((b) => b.match.test(rawUrl));
+  if (brand) {
+    return { grad: brand.grad, renderIcon: (cls) => <SvgBrandIcon path={brand.path} className={cls} /> };
+  }
+  if (/(\.pdf|katalog|bro[sş][uü]r|menu|men[uü])/i.test(`${rawUrl} ${rawTitle}`)) {
+    return { grad: 'from-amber-500 to-orange-600', renderIcon: (cls) => <FileText className={cls} /> };
+  }
+  if (/(ma[gğ]aza|shop|store|market|sat[iı][sş]|fiyat)/i.test(`${rawUrl} ${rawTitle}`)) {
+    return { grad: 'from-emerald-500 to-teal-600', renderIcon: (cls) => <ShoppingBag className={cls} /> };
+  }
+  if (/(randevu|booking|cal\.com|calendly|takvim|meeting)/i.test(`${rawUrl} ${rawTitle}`)) {
+    return { grad: 'from-cyan-500 to-sky-600', renderIcon: (cls) => <Calendar className={cls} /> };
+  }
+  if (/(maps\.|goo\.gl\/maps|konum|adres|harita)/i.test(`${rawUrl} ${rawTitle}`)) {
+    return { grad: 'from-rose-500 to-red-600', renderIcon: (cls) => <MapPin className={cls} /> };
+  }
+  const preset = LINK_CARD_FALLBACK_VISUALS[idx % LINK_CARD_FALLBACK_VISUALS.length];
+  const IconComp = preset.icon;
+  return { grad: preset.grad, renderIcon: (cls) => <IconComp className={cls} /> };
+}
 
 /* ==========================================================================
    1. VISITOR LEAD CAPTURE MODAL (Public Card -> POST /api/leads)
@@ -2566,7 +2634,13 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
         facebook: 'from-blue-500 to-indigo-700',
         x: 'from-zinc-800 to-black',
       };
-      return { key, label: labels[key] || key, grad: grads[key] || 'from-violet-600 to-indigo-600', url };
+      return {
+        key,
+        label: labels[key] || key,
+        grad: grads[key] || 'from-violet-600 to-indigo-600',
+        svgPath: SOCIAL_SVG_PATHS[key] || null,
+        url,
+      };
     });
 
   const ABOUT_CHAR_LIMIT = 140;
@@ -2813,19 +2887,21 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
               <Store className="w-4 h-4 text-action" />
               <span>{tPub.officialStores}</span>
             </h2>
-            <div className="flex flex-wrap gap-2">
-              {LOCAL_PLATFORMS.filter((p) => mini.localPlatforms?.[p.key]).map((p) => (
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+              {LOCAL_PLATFORMS.filter((p) => mini.localPlatforms?.[p.key]).map((p, pIdx, pArr) => (
                 <a
                   key={p.key}
                   href={mini.localPlatforms[p.key]}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-sm hover:-translate-y-0.5 transition-all"
+                  className={`${pArr.length % 2 === 1 && pIdx === pArr.length - 1 ? 'col-span-2 sm:col-span-1 ' : ''}inline-flex items-center justify-between sm:justify-start gap-2 px-3 py-2.5 rounded-2xl text-xs font-extrabold shadow-sm hover:-translate-y-0.5 active:scale-[0.98] transition-all`}
                   style={{ backgroundColor: p.bg, color: p.fg }}
                 >
-                  <span className="px-1.5 py-0.5 rounded bg-black/15 text-[10px] font-black">{p.short}</span>
-                  <span>{p.name}</span>
-                  <ExternalLink className="w-3 h-3 opacity-80" />
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <span className="px-1.5 py-0.5 rounded bg-black/15 text-[10px] font-black shrink-0">{p.short}</span>
+                    <span className="truncate">{p.name}</span>
+                  </span>
+                  <ExternalLink className="w-3.5 h-3.5 opacity-80 shrink-0" />
                 </a>
               ))}
             </div>
@@ -3072,46 +3148,103 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
           </section>
         )}
 
-        {/* Social Dock & Mandatory Links */}
-        {(socialTiles.length > 0 || (directory.mandatoryLinks || []).length > 0) && (
-          <section className="rounded-3xl p-6 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm space-y-4 text-center">
-            {(directory.mandatoryLinks || []).length > 0 && (
-              <div className="flex flex-wrap justify-center gap-2">
-                {directory.mandatoryLinks.map((lnk, idx) => (
-                  <a
-                    key={lnk.id || idx}
-                    href={lnk.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-4 py-2 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-bold inline-flex items-center gap-1.5 hover:border-action"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5 text-action" />
-                    <span>{lnk.title || lnk.url}</span>
-                  </a>
-                ))}
-              </div>
-            )}
+        {/* Projects / Mandatory Corporate Links & Social Dock */}
+        {(socialTiles.length > 0 || (directory.mandatoryLinks || []).length > 0) && (() => {
+          const mLinks = (directory.mandatoryLinks || []).filter((l) => l && l.url);
+          const linkDesktopGrid = mLinks.length === 1
+            ? 'sm:grid-cols-1'
+            : (mLinks.length === 2 || mLinks.length === 4)
+              ? 'sm:grid-cols-2'
+              : 'sm:grid-cols-3';
+          const SOCIAL_GRID_CLASS = {
+            1: 'grid-cols-1 max-w-[96px]',
+            2: 'grid-cols-2 max-w-[190px]',
+            3: 'grid-cols-3 max-w-[270px]',
+            4: 'grid-cols-4 max-w-[340px]',
+            5: 'grid-cols-5 max-w-sm',
+            6: 'grid-cols-3 sm:grid-cols-6 max-w-md',
+          }[socialTiles.length] || 'grid-cols-4 sm:grid-cols-5 max-w-sm';
 
-            {socialTiles.length > 0 && (
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                {socialTiles.map((s) => (
-                  <a
-                    key={s.key}
-                    href={s.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex flex-col items-center gap-1 group"
-                  >
-                    <span className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${s.grad} text-white flex items-center justify-center shadow-md group-hover:-translate-y-0.5 transition-all`}>
-                      <Globe className="w-5 h-5" />
-                    </span>
-                    <span className="text-[10px] font-bold text-text-muted">{s.label}</span>
-                  </a>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
+          return (
+            <section id="mini-links" className="rounded-3xl p-4 sm:p-6 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm space-y-5">
+              {mLinks.length > 0 && (
+                <div className="space-y-3">
+                  <h2 className="text-base sm:text-lg font-extrabold text-text-primary dark:text-text-primary-dark px-1 flex items-center gap-2">
+                    <Rocket className="w-4 h-4 text-action shrink-0" />
+                    <span>{tPub.projectsAndLinks}</span>
+                  </h2>
+                  <div className={`grid grid-cols-2 ${linkDesktopGrid} gap-2.5`}>
+                    {mLinks.map((lnk, idx) => {
+                      const visual = resolveSmartLinkVisual(lnk.url, lnk.title, idx);
+                      let host = '';
+                      try {
+                        host = new URL(lnk.url).hostname.replace(/^www\./, '');
+                      } catch {}
+                      const isOddMobileLast = mLinks.length % 2 === 1 && idx === mLinks.length - 1;
+                      const isDesktopFifthOdd = mLinks.length === 5 && idx === 4;
+                      const spanCls = isOddMobileLast
+                        ? (isDesktopFifthOdd ? 'col-span-2 sm:col-span-2' : 'col-span-2 sm:col-span-1')
+                        : '';
+                      return (
+                        <a
+                          key={lnk.id || idx}
+                          href={lnk.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className={`${spanCls} group p-3 rounded-2xl bg-surface/80 dark:bg-surface-dark/80 border border-border/80 dark:border-white/10 hover:border-action/50 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition-all flex flex-col justify-between gap-2.5 text-left`}
+                        >
+                          <div className="flex items-center justify-between gap-2 w-full">
+                            <span className={`w-8 h-8 rounded-xl bg-gradient-to-br ${visual.grad} text-white flex items-center justify-center shadow-sm shrink-0 group-hover:scale-105 transition-transform`}>
+                              {visual.renderIcon('w-4 h-4')}
+                            </span>
+                            <ArrowUpRight className="w-3.5 h-3.5 text-text-muted/70 group-hover:text-action shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                          </div>
+                          <div className="min-w-0 w-full">
+                            <span className="block font-extrabold text-xs sm:text-[13px] text-text-primary dark:text-text-primary-dark leading-snug group-hover:text-action transition-colors">
+                              {lnk.title || host || lnk.url}
+                            </span>
+                            {host && (
+                              <span className="block text-[10px] font-semibold text-text-muted dark:text-text-muted-dark truncate mt-0.5">
+                                {host}
+                              </span>
+                            )}
+                          </div>
+                        </a>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {socialTiles.length > 0 && (
+                <div className={mLinks.length > 0 ? 'pt-4 border-t border-border/60 dark:border-border-dark space-y-3 text-center' : 'space-y-3 text-center'}>
+                  <div className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-text-muted dark:text-text-muted-dark">
+                    {tPub.socialChannels}
+                  </div>
+                  <div className={`grid ${SOCIAL_GRID_CLASS} gap-2.5 mx-auto`}>
+                    {socialTiles.map((s) => (
+                      <a
+                        key={s.key}
+                        href={s.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={s.label}
+                        className="flex flex-col items-center gap-1.5 group py-1"
+                      >
+                        <span className={`w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br ${s.grad} text-white flex items-center justify-center shadow-md group-hover:-translate-y-0.5 group-active:scale-95 transition-all`}>
+                          {s.svgPath ? <SvgBrandIcon path={s.svgPath} className="w-5 h-5" /> : <Globe className="w-5 h-5" />}
+                        </span>
+                        <span className="text-[10px] font-bold text-text-muted dark:text-text-muted-dark group-hover:text-text-primary dark:group-hover:text-white transition-colors">
+                          {s.label}
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+          );
+        })()}
 
         <footer className="text-center pt-2">
           <a

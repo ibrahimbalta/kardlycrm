@@ -871,6 +871,8 @@ export const TRANSLATIONS = {
       infraFooter: 'Kurumsal Altyapı',
       navTeam: 'Ekip',
       navServices: 'Hizmetler',
+      projectsAndLinks: 'Projeler & Bağlantılar',
+      socialChannels: 'Sosyal Medya & Kanallar',
     },
     backup: {
       orgTitle: 'Veri Yedekleme & Dışa Aktarma',
@@ -1686,6 +1688,8 @@ export const TRANSLATIONS = {
       infraFooter: 'Corporate Platform',
       navTeam: 'Team',
       navServices: 'Services',
+      projectsAndLinks: 'Projects & Links',
+      socialChannels: 'Social Channels',
     },
     backup: {
       orgTitle: 'Corporate Data Backup & Archive',
@@ -2470,6 +2474,8 @@ export const TRANSLATIONS = {
       infraFooter: 'Unternehmensinfrastruktur',
       navTeam: 'Team',
       navServices: 'Leistungen',
+      projectsAndLinks: 'Projekte & Links',
+      socialChannels: 'Soziale Medien',
     },
     backup: {
       orgTitle: 'Unternehmens-Datensicherung & Archiv',
