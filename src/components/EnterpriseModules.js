@@ -2469,13 +2469,15 @@ export function OrgBackupCard({ apiCall, showAlert }) {
    5. PUBLIC CORPORATE TEAM DIRECTORY (/{orgSlug}/ekip)
    ========================================================================== */
 export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false }) {
-  const { lang } = useLang();
+  const { lang, setLang } = useLang();
   const tPub = TRANSLATIONS[lang]?.publicCard || TRANSLATIONS.tr.publicCard;
   const [directory, setDirectory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [search, setSearch] = useState('');
   const [branchFilter, setBranchFilter] = useState('all');
+  const [aboutExpanded, setAboutExpanded] = useState(false);
+  const [selectedService, setSelectedService] = useState(null);
   const [showLeadModal, setShowLeadModal] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
@@ -2567,57 +2569,144 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
       return { key, label: labels[key] || key, grad: grads[key] || 'from-violet-600 to-indigo-600', url };
     });
 
+  const ABOUT_CHAR_LIMIT = 140;
+  const rawAbout = String(mini.about || '').trim();
+  const needsAboutToggle = rawAbout.length > ABOUT_CHAR_LIMIT;
+  const displayedAbout = needsAboutToggle && !aboutExpanded
+    ? `${rawAbout.slice(0, ABOUT_CHAR_LIMIT).replace(/\s+\S*$/, '')}...`
+    : rawAbout;
+
+  const statPills = [
+    {
+      label: `${directory.members.length} ${tPub.teamRepsCount}`,
+      isAction: false,
+      onClick: () => document.getElementById('mini-team')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    },
+    ...(directory.branches?.length > 0
+      ? [{ label: `${directory.branches.length} ${tPub.branchesCount}`, isAction: false }]
+      : []),
+    ...((mini.highlights || []).map((hl) => ({
+      label: `${hl.value || ''} ${hl.label || ''}`.trim(),
+      isAction: true,
+    }))),
+  ];
+
+  const quickActions = [
+    { id: 'quote', label: tPub.quickQuote, grad: 'from-violet-600 to-fuchsia-600', icon: Sparkles, onClick: () => setShowLeadModal(true) },
+    ...(waHref ? [{ id: 'wa', label: tPub.whatsapp, grad: 'from-emerald-500 to-teal-600', icon: MessageCircle, href: waHref, external: true }] : []),
+    ...(mini.phone ? [{ id: 'phone', label: tPub.callHq, grad: 'from-blue-500 to-indigo-600', icon: Phone, href: `tel:${mini.phone}` }] : []),
+    ...(mini.email ? [{ id: 'email', label: tPub.email, grad: 'from-rose-500 to-pink-600', icon: Mail, href: `mailto:${mini.email}` }] : []),
+    ...((mini.catalogUrl || mini.website) ? [{
+      id: 'web',
+      label: mini.catalogUrl ? tPub.catalogLabel : tPub.websiteLabel,
+      grad: 'from-amber-500 to-orange-600',
+      icon: mini.catalogUrl ? FileText : Globe,
+      href: mini.catalogUrl || mini.website,
+      external: true,
+    }] : []),
+    ...(mini.bookingUrl
+      ? [{ id: 'booking', label: tPub.bookingLabel, grad: 'from-cyan-500 to-sky-600', icon: Calendar, href: mini.bookingUrl, external: true }]
+      : [{ id: 'qr', label: tPub.qrShare, grad: 'from-slate-700 to-slate-900', icon: Share2, onClick: () => setShowQrModal(true) }]),
+  ];
+
+  const QUICK_GRID_CLASS = {
+    1: 'grid-cols-1 sm:grid-cols-1',
+    2: 'grid-cols-2 sm:grid-cols-2',
+    3: 'grid-cols-3 sm:grid-cols-3',
+    4: 'grid-cols-2 sm:grid-cols-4',
+    5: 'grid-cols-6 sm:grid-cols-5',
+    6: 'grid-cols-3 sm:grid-cols-6',
+  }[quickActions.length] || 'grid-cols-3 sm:grid-cols-6';
+
+  const dockItems = [
+    { id: 'quote', label: tPub.quickQuote, icon: Sparkles, primary: true, onClick: () => setShowLeadModal(true) },
+    ...(waHref
+      ? [{ id: 'wa', label: tPub.whatsapp, icon: MessageCircle, href: waHref, external: true }]
+      : mini.phone
+        ? [{ id: 'call', label: tPub.call, icon: Phone, href: `tel:${mini.phone}` }]
+        : []),
+    {
+      id: 'team',
+      label: tPub.navTeam,
+      icon: Users,
+      onClick: () => document.getElementById('mini-team')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    },
+    { id: 'qr', label: tPub.orgQrBtn, icon: QrCode, onClick: () => setShowQrModal(true) },
+  ];
+
+  const DOCK_GRID_CLASS = {
+    2: 'grid-cols-2',
+    3: 'grid-cols-3',
+    4: 'grid-cols-4',
+  }[dockItems.length] || 'grid-cols-3';
+
   return (
-    <div className="min-h-screen bg-main dark:bg-main-dark bg-main-texture pb-14">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+    <div className="min-h-screen bg-main dark:bg-main-dark bg-main-texture pb-24 sm:pb-14">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-5 sm:space-y-6">
         {/* Top Corporate Hero Card */}
         <section className="rounded-3xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-xl overflow-hidden">
-          <div className="relative h-40 sm:h-52 w-full overflow-hidden">
+          <div className="relative h-36 sm:h-52 w-full overflow-hidden">
             {directory.defaultCoverUrl ? (
               <img src={directory.defaultCoverUrl} alt={directory.orgName} className="w-full h-full object-cover" />
             ) : (
               <div className="w-full h-full" style={{ background: primaryGrad }} />
             )}
             <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/20" />
-            <div className="absolute top-4 inset-x-4 flex items-center justify-between gap-2">
+            <div className="absolute top-3.5 sm:top-4 inset-x-3.5 sm:inset-x-4 flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => onNavigate('/')}
-                className="px-3 py-1.5 rounded-full bg-black/35 backdrop-blur-md text-white text-[11px] font-bold ring-1 ring-white/20 hover:bg-black/50 transition-colors"
+                className="px-3 py-1.5 rounded-full bg-black/40 backdrop-blur-md text-white text-[11px] font-bold ring-1 ring-white/20 hover:bg-black/55 transition-colors"
               >
                 {isCustomDomain ? directory.orgName : 'Kardly.site'}
               </button>
-              <button
-                type="button"
-                onClick={() => setShowQrModal(true)}
-                className="px-3 py-1.5 rounded-full bg-black/35 backdrop-blur-md text-white text-[11px] font-bold ring-1 ring-white/20 inline-flex items-center gap-1.5 hover:bg-black/50 transition-colors"
-              >
-                <QrCode className="w-3.5 h-3.5" />
-                <span>Kurum QR</span>
-              </button>
+              <div className="flex items-center gap-1.5">
+                <div className="inline-flex items-center rounded-full bg-black/40 backdrop-blur-md p-0.5 ring-1 ring-white/20">
+                  {['tr', 'en', 'de'].map((code) => (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => setLang(code)}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase transition-colors ${
+                        lang === code ? 'bg-white text-slate-900 shadow-sm' : 'text-white/80 hover:text-white'
+                      }`}
+                    >
+                      {code}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowQrModal(true)}
+                  className="px-3 py-1.5 rounded-full bg-black/40 backdrop-blur-md text-white text-[11px] font-bold ring-1 ring-white/20 inline-flex items-center gap-1.5 hover:bg-black/55 transition-colors"
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  <span>{tPub.orgQrBtn}</span>
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="px-5 sm:px-8 pt-4 pb-7 relative z-10 space-y-5">
+          <div className="px-4 sm:px-8 pt-4 pb-6 sm:pb-7 relative z-10 space-y-4 sm:space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div className="flex items-end gap-4">
-                <div className="-mt-14 w-24 h-24 rounded-3xl bg-card dark:bg-card-dark p-2 shadow-xl ring-4 ring-card dark:ring-card-dark shrink-0 flex items-center justify-center overflow-hidden">
+              <div className="flex items-end gap-3.5 sm:gap-4">
+                <div className="-mt-12 sm:-mt-14 w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-card dark:bg-card-dark p-1.5 sm:p-2 shadow-xl ring-4 ring-card dark:ring-card-dark shrink-0 flex items-center justify-center overflow-hidden">
                   {directory.companyLogoUrl ? (
                     <img src={directory.companyLogoUrl} alt={directory.orgName} className="w-full h-full object-contain" />
                   ) : (
                     <div
-                      className="w-full h-full rounded-2xl flex items-center justify-center text-white font-black text-3xl"
+                      className="w-full h-full rounded-2xl flex items-center justify-center text-white font-black text-2xl sm:text-3xl"
                       style={{ background: primaryGrad }}
                     >
                       {(directory.orgName || 'K').charAt(0).toUpperCase()}
                     </div>
                   )}
                 </div>
-                <div className="pt-1 pb-1 min-w-0">
+                <div className="pt-0.5 pb-0.5 min-w-0">
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 text-[10px] font-extrabold mb-1">
                     <ShieldCheck className="w-3 h-3" /> {tPub.corporateShowcase}
                   </div>
-                  <h1 className="text-2xl sm:text-3xl font-black text-text-primary dark:text-text-primary-dark tracking-tight">
+                  <h1 className="text-xl sm:text-3xl font-black text-text-primary dark:text-text-primary-dark tracking-tight leading-tight">
                     {directory.orgName}
                   </h1>
                   {mini.tagline && (
@@ -2631,129 +2720,88 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
               <button
                 type="button"
                 onClick={() => setShowLeadModal(true)}
-                className="px-5 py-3 rounded-2xl text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-lg hover:opacity-95 active:scale-[0.98] transition-all shrink-0"
+                className="w-full sm:w-auto px-5 py-3 rounded-2xl text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-lg hover:opacity-95 active:scale-[0.98] transition-all shrink-0"
                 style={{ background: primaryGrad }}
               >
                 <Sparkles className="w-4 h-4" />
-                <span>Teklif / İletişim Formu</span>
+                <span>{tPub.quoteFormBtn}</span>
               </button>
             </div>
 
-            {mini.about && (
-              <p className="text-xs sm:text-sm text-text-secondary dark:text-text-secondary-dark leading-relaxed bg-surface/70 dark:bg-surface-dark/60 p-4 rounded-2xl border border-border dark:border-border-dark">
-                {mini.about}
-              </p>
-            )}
-
-            {/* Highlights & Stats Row */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-3.5 py-1.5 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-extrabold text-text-primary dark:text-text-primary-dark">
-                {directory.members.length} Ekip Temsilcisi
-              </span>
-              {directory.branches?.length > 0 && (
-                <span className="px-3.5 py-1.5 rounded-full bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-xs font-extrabold text-text-primary dark:text-text-primary-dark">
-                  {directory.branches.length} Şube
-                </span>
-              )}
-              {(mini.highlights || []).map((hl, i) => (
-                <span
-                  key={i}
-                  className="px-3.5 py-1.5 rounded-full bg-action/10 text-action text-xs font-extrabold"
-                >
-                  {hl.value} {hl.label}
-                </span>
-              ))}
-            </div>
-
-            {/* Mobile-First Colorful Square Quick Actions */}
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => setShowLeadModal(true)}
-                className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 transition-all"
-              >
-                <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
-                  <Sparkles className="w-4 h-4" />
-                </span>
-                <span className="leading-tight text-center">Teklif Al</span>
-              </button>
-
-              {waHref && (
-                <a
-                  href={waHref}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 transition-all"
-                >
-                  <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
-                    <MessageCircle className="w-4 h-4" />
-                  </span>
-                  <span className="leading-tight text-center">WhatsApp</span>
-                </a>
-              )}
-
-              {mini.phone && (
-                <a
-                  href={`tel:${mini.phone}`}
-                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 transition-all"
-                >
-                  <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
-                    <Phone className="w-4 h-4" />
-                  </span>
-                  <span className="leading-tight text-center">Merkez Ara</span>
-                </a>
-              )}
-
-              {mini.email && (
-                <a
-                  href={`mailto:${mini.email}`}
-                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-rose-500 to-pink-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 transition-all"
-                >
-                  <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
-                    <Mail className="w-4 h-4" />
-                  </span>
-                  <span className="leading-tight text-center">E-Posta</span>
-                </a>
-              )}
-
-              {(mini.catalogUrl || mini.website) && (
-                <a
-                  href={mini.catalogUrl || mini.website}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 transition-all"
-                >
-                  <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
-                    {mini.catalogUrl ? <FileText className="w-4 h-4" /> : <Globe className="w-4 h-4" />}
-                  </span>
-                  <span className="leading-tight text-center">{mini.catalogUrl ? 'Katalog' : 'Web Sitesi'}</span>
-                </a>
-              )}
-
-              {mini.bookingUrl ? (
-                <a
-                  href={mini.bookingUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-cyan-500 to-sky-600 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 transition-all"
-                >
-                  <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
-                    <Calendar className="w-4 h-4" />
-                  </span>
-                  <span className="leading-tight text-center">Randevu</span>
-                </a>
-              ) : (
+            {rawAbout && (
+              needsAboutToggle ? (
                 <button
                   type="button"
-                  onClick={() => setShowQrModal(true)}
-                  className="aspect-square sm:aspect-auto sm:py-3.5 p-2 rounded-2xl bg-gradient-to-br from-slate-700 to-slate-900 text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 transition-all"
+                  onClick={() => setAboutExpanded((prev) => !prev)}
+                  aria-expanded={aboutExpanded}
+                  className="w-full text-left text-xs sm:text-sm text-text-secondary dark:text-text-secondary-dark leading-relaxed bg-surface/75 dark:bg-surface-dark/70 hover:bg-surface dark:hover:bg-surface-dark p-3.5 sm:p-4 rounded-2xl border border-border dark:border-border-dark transition-colors group"
                 >
-                  <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
-                    <Share2 className="w-4 h-4" />
+                  <span className="block">{displayedAbout}</span>
+                  <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-extrabold text-action group-hover:underline">
+                    <span>{aboutExpanded ? tPub.aboutShowLess : tPub.aboutReadMore}</span>
+                    {aboutExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                   </span>
-                  <span className="leading-tight text-center">QR Paylaş</span>
                 </button>
-              )}
+              ) : (
+                <p className="text-xs sm:text-sm text-text-secondary dark:text-text-secondary-dark leading-relaxed bg-surface/75 dark:bg-surface-dark/70 p-3.5 sm:p-4 rounded-2xl border border-border dark:border-border-dark">
+                  {rawAbout}
+                </p>
+              )
+            )}
+
+            {/* Symmetrical Highlights & Stats Row */}
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+              {statPills.map((st, idx) => {
+                const oddLast = statPills.length % 2 === 1 && idx === statPills.length - 1;
+                const cls = `${oddLast ? 'col-span-2 sm:col-span-1 ' : ''}px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold text-center leading-tight transition-colors ${
+                  st.isAction
+                    ? 'bg-action/10 text-action'
+                    : 'bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-text-primary dark:text-text-primary-dark'
+                } ${st.onClick ? 'cursor-pointer hover:border-action/50' : ''}`;
+                return st.onClick ? (
+                  <button key={idx} type="button" onClick={st.onClick} className={cls}>
+                    {st.label}
+                  </button>
+                ) : (
+                  <span key={idx} className={cls}>
+                    {st.label}
+                  </span>
+                );
+              })}
+            </div>
+
+            {/* Symmetrical Mobile-First Quick Actions Grid */}
+            <div className={`grid ${QUICK_GRID_CLASS} gap-2.5 pt-0.5`}>
+              {quickActions.map((act, idx) => {
+                const IconComp = act.icon;
+                const spanFiveCls = quickActions.length === 5
+                  ? (idx < 3 ? 'col-span-2 sm:col-span-1' : 'col-span-3 sm:col-span-1')
+                  : '';
+                const tileCls = `${spanFiveCls} py-3 px-2 rounded-2xl bg-gradient-to-br ${act.grad} text-white font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-1.5 shadow-md hover:-translate-y-0.5 active:scale-[0.97] transition-all`;
+                const inner = (
+                  <>
+                    <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                      <IconComp className="w-4 h-4" />
+                    </span>
+                    <span className="leading-tight text-center truncate w-full px-1">{act.label}</span>
+                  </>
+                );
+                return act.href ? (
+                  <a
+                    key={act.id}
+                    href={act.href}
+                    target={act.external ? '_blank' : undefined}
+                    rel={act.external ? 'noreferrer' : undefined}
+                    className={tileCls}
+                  >
+                    {inner}
+                  </a>
+                ) : (
+                  <button key={act.id} type="button" onClick={act.onClick} className={tileCls}>
+                    {inner}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </section>
@@ -2784,63 +2832,90 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
           </section>
         )}
 
-        {/* Services & Showcase Section */}
-        {Array.isArray(mini.services) && mini.services.length > 0 && (
-          <section className="space-y-3">
-            <h2 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark px-1">
-              {tPub.ourServices}
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {mini.services.map((svc, idx) => (
-                <div
-                  key={svc.id || idx}
-                  className="rounded-3xl p-5 bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-sm flex flex-col justify-between gap-3"
-                >
-                  <div>
-                    {svc.badge && (
-                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-action/10 text-action text-[10px] font-extrabold mb-2">
-                        {svc.badge}
+        {/* Services & Showcase Section (Compact Colorful Mini Button-Links) */}
+        {Array.isArray(mini.services) && mini.services.length > 0 && (() => {
+          const SERVICE_LINK_GRADS = [
+            'from-rose-500 to-pink-600',
+            'from-violet-600 to-indigo-600',
+            'from-emerald-500 to-teal-600',
+            'from-amber-500 to-orange-600',
+            'from-sky-500 to-blue-600',
+            'from-fuchsia-600 to-purple-700',
+          ];
+          const svcList = mini.services;
+          const desktopGridClass = svcList.length === 1
+            ? 'sm:grid-cols-1'
+            : (svcList.length === 2 || svcList.length === 4)
+              ? 'sm:grid-cols-2'
+              : 'sm:grid-cols-3';
+          return (
+            <section id="mini-services" className="rounded-3xl bg-card dark:bg-card-dark ring-1 ring-black/[0.06] dark:ring-white/[0.08] p-4 sm:p-5 shadow-sm space-y-3">
+              <h2 className="text-base sm:text-lg font-extrabold text-text-primary dark:text-text-primary-dark px-1 flex items-center gap-2">
+                <Zap className="w-4 h-4 text-action shrink-0" />
+                <span>{tPub.ourServices}</span>
+              </h2>
+              <div className={`grid grid-cols-2 ${desktopGridClass} gap-2.5`}>
+                {svcList.map((svc, idx) => {
+                  const grad = SERVICE_LINK_GRADS[idx % SERVICE_LINK_GRADS.length];
+                  const isOddMobileLast = svcList.length % 2 === 1 && idx === svcList.length - 1;
+                  const isDesktopFifthOdd = svcList.length === 5 && idx === 4;
+                  const spanCls = isOddMobileLast
+                    ? (isDesktopFifthOdd ? 'col-span-2 sm:col-span-2' : 'col-span-2 sm:col-span-1')
+                    : '';
+                  const isDirectExternal = !svc.description && Boolean(svc.url);
+                  const btnCls = `${spanCls} min-h-[64px] p-3 rounded-2xl bg-gradient-to-br ${grad} text-white shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-[0.97] transition-all flex flex-col justify-between gap-2 text-left`;
+                  const content = (
+                    <>
+                      <div className="flex items-center justify-between gap-1.5 w-full">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="w-6 h-6 rounded-lg bg-white/20 backdrop-blur-sm flex items-center justify-center shrink-0">
+                            {isDirectExternal ? <ExternalLink className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
+                          </span>
+                          {svc.badge && (
+                            <span className="px-2 py-0.5 rounded-full bg-black/20 text-[9px] font-extrabold uppercase tracking-wide whitespace-nowrap">
+                              {svc.badge}
+                            </span>
+                          )}
+                        </div>
+                        {isDirectExternal ? (
+                          <ExternalLink className="w-3.5 h-3.5 opacity-85 shrink-0" />
+                        ) : (
+                          <ArrowRight className="w-3.5 h-3.5 opacity-85 shrink-0" />
+                        )}
+                      </div>
+                      <span className="block font-extrabold text-xs sm:text-[13px] leading-snug w-full">
+                        {svc.title}
                       </span>
-                    )}
-                    <h3 className="text-base font-extrabold text-text-primary dark:text-text-primary-dark">
-                      {svc.title}
-                    </h3>
-                    {svc.description && (
-                      <p className="text-xs text-text-muted dark:text-text-muted-dark mt-1.5 leading-relaxed">
-                        {svc.description}
-                      </p>
-                    )}
-                  </div>
-                  <div className="pt-2 flex items-center justify-between gap-2">
-                    {svc.url ? (
-                      <a
-                        href={svc.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-xs font-extrabold text-action inline-flex items-center gap-1 hover:underline"
-                      >
-                        <span>Detayları İncele</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setShowLeadModal(true)}
-                        className="text-xs font-extrabold text-action inline-flex items-center gap-1 hover:underline"
-                      >
-                        <span>Bilgi / Teklif Al</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+                    </>
+                  );
+                  return isDirectExternal ? (
+                    <a
+                      key={svc.id || idx}
+                      href={svc.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={btnCls}
+                    >
+                      {content}
+                    </a>
+                  ) : (
+                    <button
+                      key={svc.id || idx}
+                      type="button"
+                      onClick={() => (svc.description ? setSelectedService({ ...svc, grad }) : setShowLeadModal(true))}
+                      className={btnCls}
+                    >
+                      {content}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* Team Members Directory Section */}
-        <section className="space-y-4">
+        <section id="mini-team" className="space-y-4 scroll-mt-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
             <div>
               <h2 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark">
@@ -2917,7 +2992,7 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
                       href={href}
                       className="flex-1 py-2 px-3 rounded-xl bg-action/10 text-action text-xs font-extrabold inline-flex items-center justify-center gap-1 hover:bg-action hover:text-white transition-colors"
                     >
-                      <span>Kartviziti Aç</span>
+                      <span>{tPub.openCardBtn}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </a>
                     {m.phone && (
@@ -2951,7 +3026,7 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
         {directory.branches?.length > 0 && (
           <section className="space-y-3">
             <h2 className="text-lg font-extrabold text-text-primary dark:text-text-primary-dark px-1">
-              Şubelerimiz &amp; İletişim
+              {tPub.branchesTitle}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {directory.branches.map((b) => {
@@ -2979,7 +3054,7 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
                           rel="noreferrer"
                           className="px-3 py-1 rounded-full bg-surface dark:bg-surface-dark text-[11px] font-bold text-action border border-border dark:border-border-dark inline-flex items-center gap-1 shrink-0"
                         >
-                          <span>Yol Tarifi</span>
+                          <span>{tPub.directionsBtn}</span>
                           <ExternalLink className="w-3 h-3" />
                         </a>
                       )}
@@ -3045,10 +3120,115 @@ export function TeamDirectoryView({ orgSlug, onNavigate, isCustomDomain = false 
           >
             <img src="/graphics/Kardly_Logo.svg" alt="Kardly.site" className="h-4 w-auto dark:hidden" />
             <img src="/graphics/Kardly_Logo_DarkBg.svg" alt="Kardly.site" className="h-4 w-auto hidden dark:block" />
-            <span>Kurumsal Altyapı</span>
+            <span>{tPub.infraFooter}</span>
           </a>
         </footer>
       </div>
+
+      {/* Mobile Sticky App Bottom Dock */}
+      <nav
+        aria-label="Mobile Quick Navigation"
+        className={`fixed bottom-3 inset-x-3 sm:hidden z-40 rounded-2xl bg-card/90 dark:bg-card-dark/90 backdrop-blur-xl border border-border/80 dark:border-white/10 shadow-2xl p-1.5 grid ${DOCK_GRID_CLASS} gap-1.5`}
+      >
+        {dockItems.map((item) => {
+          const IconComp = item.icon;
+          const baseCls = item.primary
+            ? 'rounded-xl py-2 px-1.5 text-white font-extrabold text-[11px] flex flex-col items-center justify-center gap-0.5 shadow-sm active:scale-95 transition-transform'
+            : 'rounded-xl py-2 px-1.5 text-text-primary dark:text-text-primary-dark hover:bg-surface dark:hover:bg-surface-dark font-bold text-[11px] flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-all';
+          const styleProp = item.primary ? { background: primaryGrad } : undefined;
+          const inner = (
+            <>
+              <IconComp className="w-4 h-4" />
+              <span className="truncate max-w-full leading-tight">{item.label}</span>
+            </>
+          );
+          return item.href ? (
+            <a
+              key={item.id}
+              href={item.href}
+              target={item.external ? '_blank' : undefined}
+              rel={item.external ? 'noreferrer' : undefined}
+              className={baseCls}
+              style={styleProp}
+            >
+              {inner}
+            </a>
+          ) : (
+            <button
+              key={item.id}
+              type="button"
+              onClick={item.onClick}
+              className={baseCls}
+              style={styleProp}
+            >
+              {inner}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Service Detail Sheet Modal */}
+      {selectedService && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setSelectedService(null)}
+        >
+          <div
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-card dark:bg-card-dark border border-border dark:border-border-dark overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={`px-5 py-4 bg-gradient-to-r ${selectedService.grad || 'from-violet-600 to-fuchsia-600'} text-white flex items-start justify-between gap-3`}>
+              <div className="min-w-0">
+                {selectedService.badge && (
+                  <span className="inline-block px-2 py-0.5 rounded-full bg-black/20 text-[10px] font-extrabold uppercase tracking-wider mb-1">
+                    {selectedService.badge}
+                  </span>
+                )}
+                <h3 className="text-base sm:text-lg font-extrabold leading-snug">{selectedService.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedService(null)}
+                className="p-1.5 rounded-full bg-black/20 hover:bg-black/35 text-white shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              {selectedService.description && (
+                <p className="text-sm text-text-secondary dark:text-text-secondary-dark leading-relaxed">
+                  {selectedService.description}
+                </p>
+              )}
+              <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedService(null);
+                    setShowLeadModal(true);
+                  }}
+                  className="flex-1 py-3 px-4 rounded-2xl text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-md hover:opacity-95 transition-opacity"
+                  style={{ background: primaryGrad }}
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>{tPub.serviceQuote}</span>
+                </button>
+                {selectedService.url && (
+                  <a
+                    href={selectedService.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="py-3 px-4 rounded-2xl bg-surface dark:bg-surface-dark border border-border dark:border-border-dark text-text-primary dark:text-text-primary-dark font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 hover:border-action transition-colors"
+                  >
+                    <span>{tPub.serviceInspect}</span>
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Corporate Lead Modal (KVKK protected) */}
       <LeadCaptureModal
